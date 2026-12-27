@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { AppText, Button, Card, EmptyState, Screen, TextField } from '../src/components';
-import { spacing } from '../src/theme';
 
 export default function PreviewScreen() {
   const [text, setText] = useState('');
@@ -12,7 +11,7 @@ export default function PreviewScreen() {
       <AppText variant="title">DonReach design preview</AppText>
       <Card>
         <AppText variant="titleSm">Buttons</AppText>
-        <View style={styles.section}>
+        <View className="gap-4 mt-4">
           <Button title="Primary" onPress={() => undefined} />
           <Button title="Secondary" variant="secondary" onPress={() => undefined} />
           <Button title="Danger" variant="danger" onPress={() => undefined} />
@@ -21,15 +20,18 @@ export default function PreviewScreen() {
         </View>
       </Card>
 
-      <View style={styles.gap} />
+      <View className="h-5" />
       <Card>
         <AppText variant="titleSm">Text fields</AppText>
-        <View style={styles.section}>
+        <View className="gap-4 mt-4">
           <TextField
             label="Name"
             value={text}
             onChangeText={setText}
             placeholder="Enter your name"
+            autoCapitalize="words"
+            autoComplete="name"
+            returnKeyType="next"
           />
           <TextField
             label="Password"
@@ -37,30 +39,31 @@ export default function PreviewScreen() {
             onChangeText={setPassword}
             secureTextEntry
             placeholder="Enter password"
+            autoComplete="password"
+            returnKeyType="done"
           />
           <TextField
             label="Email"
             value=""
             onChangeText={() => undefined}
             keyboardType="email-address"
+            autoCapitalize="none"
+            autoComplete="email"
             error="Enter a valid email address"
           />
         </View>
       </Card>
 
-      <View style={styles.gap} />
+      <View className="h-5" />
       <Card>
         <AppText variant="titleSm">Empty state</AppText>
-        <EmptyState
-          title="E quiet here."
-          description="Invite your people."
-        />
+        <EmptyState title="E quiet here." description="Invite your people." />
       </Card>
 
-      <View style={styles.gap} />
+      <View className="h-5" />
       <Card>
         <AppText variant="titleSm">Typography</AppText>
-        <View style={styles.section}>
+        <View className="gap-4 mt-4">
           <AppText variant="title">Title</AppText>
           <AppText variant="titleSm">Small title</AppText>
           <AppText variant="body">Body text</AppText>
@@ -70,13 +73,3 @@ export default function PreviewScreen() {
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  section: {
-    gap: spacing.lg,
-    marginTop: spacing.lg,
-  },
-  gap: {
-    height: spacing.xl,
-  },
-});

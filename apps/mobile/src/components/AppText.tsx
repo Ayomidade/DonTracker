@@ -1,5 +1,5 @@
 import { Text, type TextProps, type TextStyle } from 'react-native';
-import { colors, typography } from '../theme';
+import { typography } from '../theme';
 
 type AppTextProps = TextProps & {
   variant?: 'caption' | 'body' | 'button' | 'titleSm' | 'title';
@@ -15,42 +15,48 @@ const fontByVariant = {
   title: typography.fontBold,
 };
 
-const sizeByVariant = {
-  caption: typography.sizes.caption,
-  body: typography.sizes.body,
-  button: typography.sizes.button,
-  titleSm: typography.sizes.titleSm,
-  title: typography.sizes.title,
+const variantClasses = {
+  caption: 'text-xs leading-[17px]',
+  body: 'text-base leading-[23px]',
+  button: 'text-base leading-[23px]',
+  titleSm: 'text-xl leading-[29px]',
+  title: 'text-2xl leading-[35px]',
 };
 
-const toneColors = {
-  text: colors.text,
-  muted: colors.textMuted,
-  inverse: colors.onPrimary,
-  primary: colors.primary,
-  danger: colors.danger,
+const toneClasses = {
+  text: 'text-ink',
+  muted: 'text-muted',
+  inverse: 'text-white',
+  primary: 'text-reach-green',
+  danger: 'text-sos-red',
+};
+
+const alignClasses = {
+  auto: '',
+  left: 'text-left',
+  right: 'text-right',
+  center: 'text-center',
+  justify: 'text-justify',
 };
 
 export function AppText({
   variant = 'body',
   tone = 'text',
   align,
+  className,
   style,
   ...props
 }: AppTextProps) {
   return (
     <Text
       {...props}
-      style={[
-        {
-          color: toneColors[tone],
-          fontFamily: fontByVariant[variant],
-          fontSize: sizeByVariant[variant],
-          textAlign: align,
-          lineHeight: Math.round(sizeByVariant[variant] * 1.45),
-        },
-        style,
-      ]}
+      className={[
+        variantClasses[variant],
+        toneClasses[tone],
+        align && align in alignClasses ? alignClasses[align as keyof typeof alignClasses] : '',
+        className,
+      ].filter(Boolean).join(' ')}
+      style={[{ fontFamily: fontByVariant[variant] }, style]}
     />
   );
 }

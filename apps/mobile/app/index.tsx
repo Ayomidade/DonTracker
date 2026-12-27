@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { AppText, Button, Card, Screen } from '../src/components';
 import { fetchHealth, type HealthResponse } from '../src/services/api';
-import { colors, radius, spacing } from '../src/theme';
+import { colors } from '../src/theme';
 
 export default function HomeScreen() {
+  const router = useRouter();
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,74 +33,46 @@ export default function HomeScreen() {
     <Screen>
       <Card>
         <AppText variant="title">DonReach</AppText>
-        <AppText tone="muted" style={styles.subtitle}>
+        <AppText tone="muted" className="mt-2">
           Server connection
         </AppText>
 
         {loading ? (
-          <View style={styles.status}>
+          <View className="mt-8 items-center">
             <ActivityIndicator size="large" color={colors.primary} />
-            <AppText tone="muted" style={styles.statusText}>
+            <AppText tone="muted" className="mt-2">
               Checking health...
             </AppText>
           </View>
         ) : null}
 
         {!loading && health ? (
-          <View style={[styles.status, styles.success]}>
-            <AppText tone="primary" style={styles.statusTitle}>
+          <View className="mt-8 items-start rounded-[14px] bg-primary-soft p-4">
+            <AppText tone="primary" className="font-semibold">
               Reached the server
             </AppText>
-            <AppText style={styles.statusText}>
+            <AppText className="mt-2">
               Status: {health.data?.status || 'unknown'}
             </AppText>
           </View>
         ) : null}
 
         {!loading && error ? (
-          <View style={[styles.status, styles.failure]}>
-            <AppText tone="danger" style={styles.statusTitle}>
+          <View className="mt-8 items-start rounded-[14px] bg-danger-soft p-4">
+            <AppText tone="danger" className="font-semibold">
               Could not reach the server
             </AppText>
-            <AppText style={styles.statusText}>{error}</AppText>
+            <AppText className="mt-2">{error}</AppText>
           </View>
         ) : null}
 
-        <View style={styles.action}>
+        <View className="mt-5">
           <Button title="Check again" onPress={checkHealth} loading={loading} />
+        </View>
+        <View className="mt-3">
+          <Button title="Open design preview" variant="secondary" onPress={() => router.push('/preview')} />
         </View>
       </Card>
     </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  subtitle: {
-    marginTop: spacing.sm,
-  },
-  status: {
-    marginTop: spacing.xxl,
-    alignItems: 'center',
-  },
-  statusTitle: {
-    fontFamily: 'PlusJakartaSans_600SemiBold',
-  },
-  statusText: {
-    marginTop: spacing.sm,
-  },
-  success: {
-    alignItems: 'flex-start',
-    backgroundColor: colors.primarySoft,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-  },
-  failure: {
-    alignItems: 'flex-start',
-    backgroundColor: colors.dangerSoft,
-    borderRadius: radius.md,
-    padding: spacing.lg,
-  },
-  action: {
-    marginTop: spacing.xl,
-  },
-});

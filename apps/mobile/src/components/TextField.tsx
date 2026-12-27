@@ -1,51 +1,46 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, TextInput, View, type TextInputProps } from 'react-native';
 import { AppText } from './AppText';
-import { colors, layout, radius, spacing, typography } from '../theme';
+import { colors } from '../theme';
 
-type TextFieldProps = {
+type TextFieldProps = Omit<TextInputProps, 'secureTextEntry'> & {
   label: string;
-  value: string;
-  onChangeText: (text: string) => void;
-  placeholder?: string;
   error?: string;
   secureTextEntry?: boolean;
-  keyboardType?: 'default' | 'email-address' | 'phone-pad';
 };
 
 export function TextField({
   label,
-  value,
-  onChangeText,
-  placeholder,
   error,
   secureTextEntry,
-  keyboardType = 'default',
+  ...inputProps
 }: TextFieldProps) {
   const [passwordVisible, setPasswordVisible] = useState(false);
   const isPassword = Boolean(secureTextEntry);
 
   return (
-    <View style={styles.container}>
-      <AppText variant="caption" tone="text" style={styles.label}>
+    <View className="gap-2">
+      <AppText variant="caption" className="font-medium">
         {label}
       </AppText>
-      <View style={[styles.inputRow, error ? styles.inputError : null]}>
+      <View
+        className={[
+          'min-h-12 border border-border rounded-[14px] bg-white flex-row items-center',
+          error ? 'border-sos-red' : '',
+        ].filter(Boolean).join(' ')}
+      >
         <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={colors.textMuted}
-          keyboardType={keyboardType}
+          {...inputProps}
           secureTextEntry={isPassword && !passwordVisible}
-          style={styles.input}
+          placeholderTextColor={colors.textMuted}
+          className="flex-1 min-h-12 px-4 text-base text-ink"
         />
         {isPassword ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={passwordVisible ? 'Hide password' : 'Show password'}
             onPress={() => setPasswordVisible((visible) => !visible)}
-            style={styles.toggle}
+            className="min-w-12 min-h-12 items-center justify-center"
           >
             <AppText variant="caption" tone="primary">
               {passwordVisible ? 'Hide' : 'Show'}
@@ -54,48 +49,10 @@ export function TextField({
         ) : null}
       </View>
       {error ? (
-        <AppText variant="caption" tone="danger" style={styles.error}>
+        <AppText variant="caption" tone="danger">
           {error}
         </AppText>
       ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    gap: spacing.sm,
-  },
-  label: {
-    fontFamily: typography.fontMedium,
-  },
-  inputRow: {
-    minHeight: layout.touchTarget,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radius.md,
-    backgroundColor: colors.surface,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  inputError: {
-    borderColor: colors.danger,
-  },
-  input: {
-    flex: 1,
-    minHeight: layout.touchTarget,
-    paddingHorizontal: spacing.lg,
-    color: colors.text,
-    fontFamily: typography.fontRegular,
-    fontSize: typography.sizes.body,
-  },
-  toggle: {
-    minWidth: layout.touchTarget,
-    minHeight: layout.touchTarget,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  error: {
-    marginTop: 2,
-  },
-});

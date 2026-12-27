@@ -1,6 +1,6 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { AppText } from './AppText';
-import { colors, layout, radius, spacing } from '../theme';
+import { colors } from '../theme';
 
 type ButtonProps = {
   title: string;
@@ -18,14 +18,14 @@ export function Button({
   disabled = false,
 }: ButtonProps) {
   const isDisabled = disabled || loading;
-  const backgroundColor =
+  const classes =
     variant === 'danger'
-      ? colors.danger
+      ? 'bg-sos-red border-sos-red'
       : variant === 'secondary'
-        ? colors.surface
-        : colors.primary;
+        ? 'bg-white border-reach-green'
+        : 'bg-reach-green border-reach-green';
   const foreground =
-    variant === 'secondary' ? colors.primary : colors.onPrimary;
+    variant === 'secondary' ? 'text-reach-green' : 'text-white';
 
   return (
     <Pressable
@@ -33,43 +33,20 @@ export function Button({
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       disabled={isDisabled}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.button,
-        {
-          backgroundColor,
-          borderColor: variant === 'secondary' ? colors.primary : backgroundColor,
-          opacity: isDisabled ? 0.55 : pressed ? 0.85 : 1,
-        },
-      ]}
+      className={`min-h-12 border rounded-[14px] px-5 items-center justify-center ${classes} ${isDisabled ? 'opacity-55' : 'opacity-100 active:opacity-85'}`}
     >
       {loading ? (
-        <View style={styles.loading}>
-          <ActivityIndicator color={foreground} />
+        <View className="flex-row items-center gap-2">
+          <ActivityIndicator color={variant === 'secondary' ? colors.primary : colors.onPrimary} />
           <AppText variant="button" tone={variant === 'secondary' ? 'primary' : 'inverse'}>
             {title}
           </AppText>
         </View>
       ) : (
-        <AppText variant="button" tone={variant === 'secondary' ? 'primary' : 'inverse'}>
-          {title}
+        <AppText variant="button" className={foreground}>
+          {variant === 'secondary' ? title : title}
         </AppText>
       )}
     </Pressable>
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    minHeight: layout.touchTarget,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-});

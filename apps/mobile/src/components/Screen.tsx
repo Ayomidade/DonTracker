@@ -1,67 +1,40 @@
 import type { ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, layout, spacing } from '../theme';
 
 type ScreenProps = {
   children: ReactNode;
   scroll?: boolean;
 };
 
-export function Screen({
-  children,
-  scroll = true,
-}: ScreenProps) {
+export function Screen({ children, scroll = true }: ScreenProps) {
   const content = (
-    <View style={styles.content}>
+    <View className="w-full max-w-[720px] self-center">
       {children}
     </View>
   );
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} style={styles.safeArea}>
+    <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-cream">
       <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        className="flex-1"
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         keyboardVerticalOffset={0}
       >
         {scroll ? (
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.scrollContent}
+            keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'}
+            automaticallyAdjustKeyboardInsets
+            contentContainerClassName="grow px-5 py-5"
             showsVerticalScrollIndicator={false}
           >
             {content}
           </ScrollView>
         ) : (
-          <View style={styles.fullContent}>{content}</View>
+          <View className="flex-1 px-5 py-5">{content}</View>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  flex: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: spacing.xl,
-  },
-  fullContent: {
-    flex: 1,
-    paddingHorizontal: layout.screenPadding,
-    paddingVertical: spacing.xl,
-  },
-  content: {
-    width: '100%',
-    maxWidth: layout.maxContentWidth,
-    alignSelf: 'center',
-  },
-});
