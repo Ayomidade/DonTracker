@@ -23,7 +23,7 @@ export async function getCircleLocations(token: string, circleId: string) {
   });
 }
 
-export async function updateSharing(token: string, circleId: string, enabled: boolean, duration: 'off' | '15m' | '1h' | '8h') {
+export async function updateSharing(token: string, circleId: string, enabled: boolean, duration: 'off' | '15m' | '1h' | '8h' | 'until-off') {
   return fetchApi<{ sharing: { enabled: boolean; sharingUntil: string | null } }>(`/circles/${circleId}/sharing`, {
     method: 'PATCH',
     headers: { Authorization: `Bearer ${token}` },

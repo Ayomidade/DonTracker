@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import * as Location from 'expo-location';
+import * as SecureStore from 'expo-secure-store';
 import NetInfo from '@react-native-community/netinfo';
+import { useRouter } from 'expo-router';
 import { io, type Socket } from 'socket.io-client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,6 +18,8 @@ const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08
 
 export default function MapScreen() {
   const { token } = useAuth();
+  const { user } = useAuth();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const mapRef = useRef<MapView>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -65,9 +69,22 @@ export default function MapScreen() {
   }
 
   useEffect(() => {
+    void SecureStore.getItemAsync('donreach_location_explainer_seen').then((seen) => {
+      if (seen !== 'seen') router.replace('/location-explainer');
+    });
     void loadPermission();
     void loadCircles();
   }, [token]);
+
+  useEffect(() => {
+    if (permission !== Location.PermissionStatus.GRANTED || !token) return;
+    const send = () => {
+      void sendCurrentLocation();
+    };
+    send();
+    const interval = setInterval(send, 30000);
+    return () => clearInterval(interval);
+  }, [permission, token, circleId]);
 
   useEffect(() => {
     if (!circleId) return;
@@ -81,12 +98,12 @@ export default function MapScreen() {
     const socket = io(apiUrl.replace(/\/api\/v1$/, ''), { auth: { token } });
     socketRef.current = socket;
     socket.on('connect', () => socket.emit('join-circle', { circleId }));
-    socket.on('circle:location', (payload: { circleId: string; userId: string; location: { latitude: number; longitude: number; accuracy?: number | null; battery?: number | null; recordedAt: string } }) => {
+    socket.on('circle:location', (payload: { circleId: string; userId: string; userName?: string; location: { latitude: number; longitude: number; accuracy?: number | null; battery?: number | null; recordedAt: string } }) => {
       if (payload.circleId !== circleId) return;
       setLocations((current) => [
         ...current.filter((item) => item.user.id !== payload.userId),
         {
-          user: { id: payload.userId, name: payload.userId },
+          user: { id: payload.userId, name: payload.userName || 'Member' },
           latitude: payload.location.latitude,
           longitude: payload.location.longitude,
           accuracy: payload.location.accuracy,
@@ -94,6 +111,11 @@ export default function MapScreen() {
           recordedAt: payload.location.recordedAt,
         },
       ]);
+    });
+    socket.on('circle:location-removed', (payload: { circleId: string; userId: string }) => {
+      if (payload.circleId !== circleId) return;
+      setLocations((current) => current.filter((item) => item.user.id !== payload.userId));
+      setSelected((current) => current?.user.id === payload.userId ? null : current);
     });
     socket.on('circle:removed', (payload: { circleId: string }) => {
       if (payload.circleId === circleId) setLocations([]);
@@ -121,7 +143,7 @@ export default function MapScreen() {
     }, 400);
   }
 
-  async function setSharing(enabled: boolean, duration: 'off' | '15m' | '1h' | '8h') {
+  async function setSharing(enabled: boolean, duration: 'off' | '15m' | '1h' | '8h' | 'until-off') {
     if (!token || !circleId) return;
     setSharingLoading(true);
     try {
@@ -210,12 +232,18 @@ export default function MapScreen() {
         <View className="absolute left-5 right-5 bottom-5 rounded-[14px] bg-white p-4">
           <AppText variant="titleSm">{selected.user.name}</AppText>
           <AppText tone="muted" variant="caption" className="mt-1">Updated {new Date(selected.recordedAt).toLocaleTimeString()}</AppText>
-          <View className="mt-4 gap-2">
-            <Button title="Share 15 minutes" loading={sharingLoading} onPress={() => setSharing(true, '15m')} />
-            <Button title="Share 1 hour" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '1h')} />
-            <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
-            <Button title="Pause sharing" variant="danger" loading={sharingLoading} onPress={() => setSharing(false, 'off')} />
-          </View>
+          <Pressable accessibilityRole="button" onPress={() => setSelected(null)} className="absolute right-3 top-3 min-h-12 min-w-12 items-center justify-center">
+            <Ionicons name="close" size={24} color={colors.text} />
+          </Pressable>
+          {selected.user.id === user?.id ? (
+            <View className="mt-4 gap-2">
+              <Button title="Share 15 minutes" loading={sharingLoading} onPress={() => setSharing(true, '15m')} />
+              <Button title="Share 1 hour" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '1h')} />
+              <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
+              <Button title="Share until turned off" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, 'until-off')} />
+              <Button title="Pause sharing" variant="danger" loading={sharingLoading} onPress={() => setSharing(false, 'off')} />
+            </View>
+          ) : null}
         </View>
       ) : null}
 

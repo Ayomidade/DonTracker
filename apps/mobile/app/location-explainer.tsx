@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import * as Location from 'expo-location';
+import * as SecureStore from 'expo-secure-store';
 import { AppText, Button, Card, Screen } from '../src/components';
 
 export default function LocationExplainerScreen() {
@@ -8,6 +9,7 @@ export default function LocationExplainerScreen() {
 
   async function continueToMap() {
     await Location.requestForegroundPermissionsAsync();
+    await SecureStore.setItemAsync('donreach_location_explainer_seen', 'seen');
     router.replace('/(signed-in)/map');
   }
 

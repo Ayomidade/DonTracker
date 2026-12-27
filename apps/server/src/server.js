@@ -56,17 +56,24 @@ async function memberOf(userId, circleId) {
 }
 
 io.on('connection', (socket) => {
-  socket.on('join-circle', async ({ circleId } = {}) => {
-    const circle = await memberOf(socket.user.sub, circleId);
-    if (!circle) {
-      socket.emit('circle:error', { message: 'You are not a member of this circle' });
-      return;
+  socket.on('join-circle', async (payload) => {
+    try {
+      const circleId = payload?.circleId;
+      const circle = mongoose.isValidObjectId(circleId)
+        ? await memberOf(socket.user.sub, circleId)
+        : null;
+      if (!circle) {
+        return socket.emit('circle:error', { message: 'You are not a member of this circle' });
+      }
+      socket.join(`circle:${circleId}`);
+    } catch {
+      socket.emit('circle:error', { message: 'Could not join the circle' });
     }
-    socket.join(`circle:${circleId}`);
   });
 
-  socket.on('leave-circle', ({ circleId } = {}) => {
-    socket.leave(`circle:${circleId}`);
+  socket.on('leave-circle', (payload) => {
+    const circleId = payload?.circleId;
+    if (mongoose.isValidObjectId(circleId)) socket.leave(`circle:${circleId}`);
   });
 });
 

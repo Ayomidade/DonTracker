@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import Circle from '../models/circle.model.js';
 import LastLocation from '../models/last-location.model.js';
+import User from '../models/user.model.js';
 import { activeSharing, sharingUntil } from '../services/sharing.service.js';
 import { memberIn } from '../services/circle.service.js';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
@@ -14,7 +15,7 @@ const locationSchema = z.object({
 
 const sharingSchema = z.object({
   enabled: z.boolean(),
-  duration: z.enum(['off', '15m', '1h', '8h']),
+  duration: z.enum(['off', '15m', '1h', '8h', 'until-off']),
 });
 
 export async function postLocation(req, res, next) {
@@ -34,6 +35,7 @@ export async function postLocation(req, res, next) {
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
 
+    const user = await User.findById(req.user.sub).select('name');
     const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name');
     for (const circle of circles) {
       const member = memberIn(circle, req.user.sub);
@@ -41,6 +43,7 @@ export async function postLocation(req, res, next) {
         req.app.locals.io?.to(`circle:${circle.id}`).emit('circle:location', {
           circleId: circle.id,
           userId: req.user.sub,
+          userName: user?.name || 'Member',
           location: {
             latitude: location.point.coordinates[1],
             longitude: location.point.coordinates[0],
@@ -102,9 +105,15 @@ export async function updateSharing(req, res, next) {
       member.sharingUntil = null;
     } else {
       member.sharingEnabled = true;
-      member.sharingUntil = sharingUntil(result.data.duration);
+      member.sharingUntil = result.data.duration === 'until-off' ? null : sharingUntil(result.data.duration);
     }
     await req.circle.save();
+    if (!member.sharingEnabled) {
+      req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+        circleId: req.params.id,
+        userId: req.user.sub,
+      });
+    }
     return sendSuccess(res, {
       sharing: {
         enabled: member.sharingEnabled,
