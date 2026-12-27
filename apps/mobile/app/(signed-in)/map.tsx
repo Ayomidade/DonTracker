@@ -1,12 +1,227 @@
-import { AppText, Card, Screen } from '../../src/components';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
+import * as Location from 'expo-location';
+import NetInfo from '@react-native-community/netinfo';
+import { io, type Socket } from 'socket.io-client';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { AppText, Button, Card, Screen } from '../../src/components';
+import { listCircles, type Circle } from '../../src/services/circlesApi';
+import { getCircleLocations, postLocation, updateSharing, type LiveLocation } from '../../src/services/liveApi';
+import { useAuth } from '../../src/store/AuthContext';
+import { colors } from '../../src/theme';
 
-export default function MapPlaceholder() {
+const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08, longitudeDelta: 0.08 };
+
+export default function MapScreen() {
+  const { token } = useAuth();
+  const insets = useSafeAreaInsets();
+  const mapRef = useRef<MapView>(null);
+  const socketRef = useRef<Socket | null>(null);
+  const [permission, setPermission] = useState<Location.PermissionStatus | null>(null);
+  const [circles, setCircles] = useState<Circle[]>([]);
+  const [circleId, setCircleId] = useState('');
+  const [locations, setLocations] = useState<LiveLocation[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState<LiveLocation | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sharingLoading, setSharingLoading] = useState(false);
+
+  async function loadPermission() {
+    const result = await Location.requestForegroundPermissionsAsync();
+    setPermission(result.status);
+  }
+
+  async function loadCircles() {
+    if (!token) return;
+    const network = await NetInfo.fetch();
+    if (!network.isConnected) {
+      setError('You are offline. Check your connection and try again.');
+      setLoading(false);
+      return;
+    }
+    try {
+      const response = await listCircles(token);
+      const nextCircles = response.data?.circles || [];
+      setCircles(nextCircles);
+      if (!circleId && nextCircles[0]) setCircleId(nextCircles[0]._id);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not load circles');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function loadLocations(id = circleId) {
+    if (!token || !id) return;
+    try {
+      const response = await getCircleLocations(token, id);
+      setLocations(response.data?.locations || []);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not load locations');
+    }
+  }
+
+  useEffect(() => {
+    void loadPermission();
+    void loadCircles();
+  }, [token]);
+
+  useEffect(() => {
+    if (!circleId) return;
+    void loadLocations(circleId);
+  }, [circleId, token]);
+
+  useEffect(() => {
+    if (!token || !circleId) return;
+    const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
+    if (!apiUrl) return;
+    const socket = io(apiUrl.replace(/\/api\/v1$/, ''), { auth: { token } });
+    socketRef.current = socket;
+    socket.on('connect', () => socket.emit('join-circle', { circleId }));
+    socket.on('circle:location', (payload: { circleId: string; userId: string; location: { latitude: number; longitude: number; accuracy?: number | null; battery?: number | null; recordedAt: string } }) => {
+      if (payload.circleId !== circleId) return;
+      setLocations((current) => [
+        ...current.filter((item) => item.user.id !== payload.userId),
+        {
+          user: { id: payload.userId, name: payload.userId },
+          latitude: payload.location.latitude,
+          longitude: payload.location.longitude,
+          accuracy: payload.location.accuracy,
+          battery: payload.location.battery,
+          recordedAt: payload.location.recordedAt,
+        },
+      ]);
+    });
+    socket.on('circle:removed', (payload: { circleId: string }) => {
+      if (payload.circleId === circleId) setLocations([]);
+    });
+    return () => {
+      socket.emit('leave-circle', { circleId });
+      socket.disconnect();
+      socketRef.current = null;
+    };
+  }, [circleId, token]);
+
+  async function sendCurrentLocation() {
+    if (!token || permission !== Location.PermissionStatus.GRANTED) return;
+    const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+    await postLocation(token, current.coords.latitude, current.coords.longitude, current.coords.accuracy, undefined);
+  }
+
+  function recenter() {
+    if (!locations[0]) return;
+    mapRef.current?.animateToRegion({
+      latitude: locations[0].latitude,
+      longitude: locations[0].longitude,
+      latitudeDelta: 0.08,
+      longitudeDelta: 0.08,
+    }, 400);
+  }
+
+  async function setSharing(enabled: boolean, duration: 'off' | '15m' | '1h' | '8h') {
+    if (!token || !circleId) return;
+    setSharingLoading(true);
+    try {
+      await updateSharing(token, circleId, enabled, duration);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not update sharing');
+    } finally {
+      setSharingLoading(false);
+    }
+  }
+
+  if (permission !== Location.PermissionStatus.GRANTED) {
+    return (
+      <Screen edges={['top']}>
+        <Card>
+          <AppText variant="title">Location permission</AppText>
+          <AppText tone="muted" className="mt-3">
+            {permission === Location.PermissionStatus.DENIED
+              ? 'Location permission is denied. Enable it in system settings to use the live map.'
+              : 'DonReach needs while-in-use location permission to show your location.'}
+          </AppText>
+          {permission !== Location.PermissionStatus.DENIED ? <View className="mt-5"><Button title="Allow location" onPress={loadPermission} /></View> : null}
+        </Card>
+      </Screen>
+    );
+  }
+
+  if (loading) {
+    return <Screen edges={['top']}><View className="items-center py-10"><ActivityIndicator color={colors.primary} /><AppText tone="muted" className="mt-3">Loading map...</AppText></View></Screen>;
+  }
+
+  if (error) {
+    return <Screen edges={['top']}><Card><AppText variant="title">Map unavailable</AppText><AppText tone="danger" className="mt-3">{error}</AppText><View className="mt-5"><Button title="Try again" onPress={() => { setError(''); setLoading(true); void loadCircles(); }} /></View></Card></Screen>;
+  }
+
   return (
-    <Screen edges={['top']}>
-      <Card>
-        <AppText variant="title">Map</AppText>
-        <AppText tone="muted" className="mt-3">Live map is coming in Phase 4.</AppText>
-      </Card>
-    </Screen>
+    <View className="flex-1 bg-cream">
+      <MapView ref={mapRef} style={{ flex: 1 }} provider={PROVIDER_DEFAULT} initialRegion={defaultRegion}>
+        {locations.map((location) => (
+          <Marker
+            key={location.user.id}
+            coordinate={{ latitude: location.latitude, longitude: location.longitude }}
+            title={location.user.name}
+            onPress={() => { setSelected(location); setSheetOpen(true); }}
+          />
+        ))}
+      </MapView>
+
+      <View className="absolute left-5 right-5 flex-row items-center justify-between" style={{ top: insets.top + 12 }}>
+        {circles.length > 1 ? (
+          <ScrollView horizontal className="rounded-[14px] bg-white max-w-[70%]" contentContainerClassName="gap-2 p-2">
+            {circles.map((circle) => (
+              <Pressable key={circle._id} onPress={() => setCircleId(circle._id)} className={`rounded-[14px] px-3 py-2 ${circleId === circle._id ? 'bg-reach-green' : 'bg-white'}`}>
+                <AppText variant="caption" tone={circleId === circle._id ? 'inverse' : 'text'}>{circle.name}</AppText>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+        <Pressable accessibilityRole="button" onPress={recenter} className="min-h-12 min-w-12 items-center justify-center rounded-[14px] bg-white">
+          <Ionicons name="locate-outline" size={24} color={colors.primary} />
+        </Pressable>
+      </View>
+
+      {locations.length === 0 ? (
+        <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: insets.bottom + 96 }}>
+          <AppText tone="muted">Alone in this circle</AppText>
+        </View>
+      ) : null}
+
+      <Pressable onPress={() => setSheetOpen((open) => !open)} className="absolute left-5 right-5 rounded-t-[14px] bg-white p-4" style={{ bottom: insets.bottom + 56 }}>
+        <View className="h-1 w-10 self-center rounded-full bg-border" />
+        <AppText variant="titleSm" className="mt-3">Members</AppText>
+        {sheetOpen ? (
+          <ScrollView className="max-h-52 mt-3">
+            {locations.map((location) => (
+              <Pressable key={location.user.id} onPress={() => setSelected(location)} className="py-3 border-t border-border">
+                <AppText>{location.user.name}</AppText>
+                <AppText tone="muted" variant="caption">Updated {new Date(location.recordedAt).toLocaleTimeString()}</AppText>
+              </Pressable>
+            ))}
+          </ScrollView>
+        ) : null}
+      </Pressable>
+
+      {selected ? (
+        <View className="absolute left-5 right-5 bottom-5 rounded-[14px] bg-white p-4">
+          <AppText variant="titleSm">{selected.user.name}</AppText>
+          <AppText tone="muted" variant="caption" className="mt-1">Updated {new Date(selected.recordedAt).toLocaleTimeString()}</AppText>
+          <View className="mt-4 gap-2">
+            <Button title="Share 15 minutes" loading={sharingLoading} onPress={() => setSharing(true, '15m')} />
+            <Button title="Share 1 hour" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '1h')} />
+            <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
+            <Button title="Pause sharing" variant="danger" loading={sharingLoading} onPress={() => setSharing(false, 'off')} />
+          </View>
+        </View>
+      ) : null}
+
+      <Pressable accessibilityRole="button" onPress={sendCurrentLocation} className="absolute right-5 min-h-12 min-w-12 items-center justify-center rounded-full bg-reach-green" style={{ bottom: insets.bottom + 72 }}>
+        <Ionicons name="navigate-outline" size={24} color="#FFFFFF" />
+      </Pressable>
+    </View>
   );
 }

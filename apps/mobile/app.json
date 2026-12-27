@@ -8,9 +8,13 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "DonReach uses your location while you use the app to share it with your circles."
+      }
     },
     "android": {
+      "permissions": ["android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_COARSE_LOCATION"],
       "adaptiveIcon": {
         "backgroundColor": "#0F5C4D",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -42,6 +46,7 @@
         }
       ],
       "expo-secure-store",
+      "expo-location",
       "expo-sharing"
     ]
   }

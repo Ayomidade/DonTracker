@@ -13,6 +13,7 @@
     "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
     "expo-linking": "~58.0.18",
+    "expo-location": "~58.0.24",
     "expo-notifications": "~58.1.12",
     "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
@@ -24,11 +25,13 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-css": "^4.0.0-rc.1",
+    "react-native-maps": "1.29.11",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-web": "^0.21.4",
     "react-native-worklets": "0.13.3",
+    "socket.io-client": "^4.8.4",
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
