@@ -1,1 +1,12 @@
 @import "tailwindcss";
+
+@theme {
+  --color-reach-green: #0F5C4D;
+  --color-arrival-amber: #FFB22E;
+  --color-sos-red: #C93338;
+  --color-cream: #FAF7F0;
+  --color-ink: #14211E;
+  --radius-card: 14px;
+  --spacing-screen: 20px;
+  --font-plus-jakarta-sans: "Plus Jakarta Sans";
+}

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { AppText, Button, Card, Screen } from '../src/components';
 import { fetchHealth, type HealthResponse } from '../src/services/api';
+import { colors, radius, spacing } from '../src/theme';
 
 export default function HomeScreen() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
@@ -27,44 +28,77 @@ export default function HomeScreen() {
   }, []);
 
   return (
-    <SafeAreaView className="flex-1 bg-[#FAF7F0]">
-      <ScrollView contentContainerClassName="grow justify-center p-5">
-        <View className="w-full max-w-xl self-center rounded-[14px] bg-white p-6 shadow-sm">
-          <Text className="text-[28px] font-bold text-[#14211E]">DonReach</Text>
-          <Text className="mt-2 text-base text-[#14211E]/70">Server connection</Text>
+    <Screen>
+      <Card>
+        <AppText variant="title">DonReach</AppText>
+        <AppText tone="muted" style={styles.subtitle}>
+          Server connection
+        </AppText>
 
-          {loading ? (
-            <View className="mt-8 items-center">
-              <ActivityIndicator size="large" color="#0F5C4D" />
-              <Text className="mt-3 text-base text-[#14211E]/70">Checking health...</Text>
-            </View>
-          ) : null}
+        {loading ? (
+          <View style={styles.status}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <AppText tone="muted" style={styles.statusText}>
+              Checking health...
+            </AppText>
+          </View>
+        ) : null}
 
-          {!loading && health ? (
-            <View className="mt-8 rounded-[14px] bg-[#0F5C4D]/10 p-4">
-              <Text className="text-base font-semibold text-[#0F5C4D]">Reached the server</Text>
-              <Text className="mt-1 text-base text-[#14211E]">
-                Status: {health.data?.status || 'unknown'}
-              </Text>
-            </View>
-          ) : null}
+        {!loading && health ? (
+          <View style={[styles.status, styles.success]}>
+            <AppText tone="primary" style={styles.statusTitle}>
+              Reached the server
+            </AppText>
+            <AppText style={styles.statusText}>
+              Status: {health.data?.status || 'unknown'}
+            </AppText>
+          </View>
+        ) : null}
 
-          {!loading && error ? (
-            <View className="mt-8 rounded-[14px] bg-[#C93338]/10 p-4">
-              <Text className="text-base font-semibold text-[#C93338]">Could not reach the server</Text>
-              <Text className="mt-1 text-base text-[#14211E]">{error}</Text>
-            </View>
-          ) : null}
+        {!loading && error ? (
+          <View style={[styles.status, styles.failure]}>
+            <AppText tone="danger" style={styles.statusTitle}>
+              Could not reach the server
+            </AppText>
+            <AppText style={styles.statusText}>{error}</AppText>
+          </View>
+        ) : null}
 
-          <Pressable
-            accessibilityRole="button"
-            onPress={checkHealth}
-            className="mt-6 min-h-[48px] items-center justify-center rounded-[14px] bg-[#0F5C4D]"
-          >
-            <Text className="text-base font-semibold text-white">Check again</Text>
-          </Pressable>
+        <View style={styles.action}>
+          <Button title="Check again" onPress={checkHealth} loading={loading} />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+      </Card>
+    </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  subtitle: {
+    marginTop: spacing.sm,
+  },
+  status: {
+    marginTop: spacing.xxl,
+    alignItems: 'center',
+  },
+  statusTitle: {
+    fontFamily: 'PlusJakartaSans_600SemiBold',
+  },
+  statusText: {
+    marginTop: spacing.sm,
+  },
+  success: {
+    alignItems: 'flex-start',
+    backgroundColor: colors.primarySoft,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+  },
+  failure: {
+    alignItems: 'flex-start',
+    backgroundColor: colors.dangerSoft,
+    borderRadius: radius.md,
+    padding: spacing.lg,
+  },
+  action: {
+    marginTop: spacing.xl,
+  },
+});
