@@ -1,0 +1,28 @@
+export function sendSuccess(res, data = null, message = 'Success', statusCode = 200) {
+  return res.status(statusCode).json({
+    success: true,
+    message,
+    data,
+  });
+}
+
+export function sendError(res, message = 'An error occurred', statusCode = 500, errors = null) {
+  return res.status(statusCode).json({
+    success: false,
+    message,
+    ...(errors ? { errors } : {}),
+  });
+}
+
+export function notFoundHandler(req, res) {
+  return sendError(res, 'Route not found', 404);
+}
+
+export function errorHandler(error, req, res, next) {
+  if (res.headersSent) {
+    return next(error);
+  }
+
+  const statusCode = Number(error.statusCode || error.status) || 500;
+  return sendError(res, error.message || 'An internal server error occurred', statusCode);
+}
