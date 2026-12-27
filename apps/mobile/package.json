@@ -20,6 +20,7 @@
     "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/react": "~19.3.0",
     "babel-preset-expo": "^58.0.32",
     "typescript": "~6.0.3"
@@ -30,5 +31,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "lightningcss": "1.30.1"
+  }
 }
