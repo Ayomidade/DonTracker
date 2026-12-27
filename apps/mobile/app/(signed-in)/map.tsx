@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
 import MapView, { Marker, PROVIDER_DEFAULT } from 'react-native-maps';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import NetInfo from '@react-native-community/netinfo';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { io, type Socket } from 'socket.io-client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
@@ -32,6 +32,9 @@ export default function MapScreen() {
   const [selected, setSelected] = useState<LiveLocation | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sharingLoading, setSharingLoading] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
+  const [explainerSeen, setExplainerSeen] = useState(false);
+  const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
   async function loadPermission() {
     const result = await Location.requestForegroundPermissionsAsync();
@@ -70,20 +73,39 @@ export default function MapScreen() {
 
   useEffect(() => {
     void SecureStore.getItemAsync('donreach_location_explainer_seen').then((seen) => {
-      if (seen !== 'seen') router.replace('/location-explainer');
+      if (seen !== 'seen') {
+        router.replace('/location-explainer');
+      } else {
+        setExplainerSeen(true);
+      }
     });
-    void loadPermission();
-    void loadCircles();
   }, [token]);
 
   useEffect(() => {
+    if (!explainerSeen) return;
+    void loadPermission();
+  }, [explainerSeen]);
+
+  useFocusEffect(useCallback(() => {
+    if (explainerSeen) void loadCircles();
+  }, [explainerSeen, token]));
+
+  useEffect(() => {
     if (permission !== Location.PermissionStatus.GRANTED || !token) return;
-    const send = () => {
-      void sendCurrentLocation();
+    let stopped = false;
+    void Location.watchPositionAsync(
+      { accuracy: Location.Accuracy.Balanced, distanceInterval: 50 },
+      (location) => {
+        if (!stopped) void postLocation(token, location.coords.latitude, location.coords.longitude, location.coords.accuracy, undefined);
+      },
+    ).then((subscription) => {
+      locationSubscription.current = subscription;
+    });
+    return () => {
+      stopped = true;
+      locationSubscription.current?.remove();
+      locationSubscription.current = null;
     };
-    send();
-    const interval = setInterval(send, 30000);
-    return () => clearInterval(interval);
   }, [permission, token, circleId]);
 
   useEffect(() => {
@@ -155,6 +177,12 @@ export default function MapScreen() {
     }
   }
 
+  const currentCircle = circles.find((circle) => circle._id === circleId);
+  const currentMember = currentCircle?.members.find((member) => {
+    const id = typeof member.user === 'string' ? member.user : member.user._id;
+    return id === user?.id;
+  });
+
   if (permission !== Location.PermissionStatus.GRANTED) {
     return (
       <Screen edges={['top']}>
@@ -208,12 +236,12 @@ export default function MapScreen() {
       </View>
 
       {locations.length === 0 ? (
-        <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: insets.bottom + 96 }}>
+        <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: 96 }}>
           <AppText tone="muted">Alone in this circle</AppText>
         </View>
       ) : null}
 
-      <Pressable onPress={() => setSheetOpen((open) => !open)} className="absolute left-5 right-5 rounded-t-[14px] bg-white p-4" style={{ bottom: insets.bottom + 56 }}>
+      <Pressable onPress={() => setSheetOpen((open) => !open)} className="absolute left-5 right-5 rounded-t-[14px] bg-white p-4" style={{ bottom: 56 }}>
         <View className="h-1 w-10 self-center rounded-full bg-border" />
         <AppText variant="titleSm" className="mt-3">Members</AppText>
         {sheetOpen ? (
@@ -229,14 +257,36 @@ export default function MapScreen() {
       </Pressable>
 
       {selected ? (
-        <View className="absolute left-5 right-5 bottom-5 rounded-[14px] bg-white p-4">
+        <View className="absolute left-5 right-5 bottom-16 rounded-[14px] bg-white p-4">
           <AppText variant="titleSm">{selected.user.name}</AppText>
           <AppText tone="muted" variant="caption" className="mt-1">Updated {new Date(selected.recordedAt).toLocaleTimeString()}</AppText>
           <Pressable accessibilityRole="button" onPress={() => setSelected(null)} className="absolute right-3 top-3 min-h-12 min-w-12 items-center justify-center">
             <Ionicons name="close" size={24} color={colors.text} />
           </Pressable>
           {selected.user.id === user?.id ? (
+            <View className="mt-3">
+              <Button title="My sharing controls" variant="secondary" onPress={() => setSharingOpen((open) => !open)} />
+            </View>
+          ) : (
+            <View className="mt-3">
+              <Button
+                title="Directions"
+                variant="secondary"
+                onPress={() => {
+                  void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`);
+                }}
+              />
+            </View>
+          )}
+          {sharingOpen && selected.user.id === user?.id ? (
             <View className="mt-4 gap-2">
+              <AppText tone="muted" variant="caption">
+                {currentMember?.sharingEnabled
+                  ? currentMember.sharingUntil
+                    ? `Sharing until ${new Date(currentMember.sharingUntil).toLocaleString()}`
+                    : 'Sharing until turned off'
+                  : 'Sharing paused'}
+              </AppText>
               <Button title="Share 15 minutes" loading={sharingLoading} onPress={() => setSharing(true, '15m')} />
               <Button title="Share 1 hour" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '1h')} />
               <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
@@ -247,7 +297,7 @@ export default function MapScreen() {
         </View>
       ) : null}
 
-      <Pressable accessibilityRole="button" onPress={sendCurrentLocation} className="absolute right-5 min-h-12 min-w-12 items-center justify-center rounded-full bg-reach-green" style={{ bottom: insets.bottom + 72 }}>
+      <Pressable accessibilityRole="button" onPress={sendCurrentLocation} className="absolute right-5 min-h-12 min-w-12 items-center justify-center rounded-full bg-reach-green" style={{ bottom: 72 }}>
         <Ionicons name="navigate-outline" size={24} color="#FFFFFF" />
       </Pressable>
     </View>

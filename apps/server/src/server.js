@@ -6,6 +6,7 @@ import http from 'node:http';
 import { Server as SocketServer } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import Circle from './models/circle.model.js';
+import User from './models/user.model.js';
 import locationsRoutes from './routes/locations.routes.js';
 import { connectDatabase } from './config/db.js';
 import authRoutes from './routes/auth.routes.js';
@@ -42,12 +43,20 @@ io.use((socket, next) => {
   const bearer = socket.handshake.headers.authorization;
   const token = socket.handshake.auth?.token || (bearer?.startsWith('Bearer ') ? bearer.slice(7) : null);
   if (!token) return next(new Error('Authentication required'));
-  try {
-    socket.user = jwt.verify(token, process.env.JWT_SECRET);
-    return next();
-  } catch {
-    return next(new Error('Invalid or expired token'));
-  }
+  void (async () => {
+    try {
+      const payload = jwt.verify(token, process.env.JWT_SECRET);
+      const user = await User.findById(payload.sub);
+      if (!user) return next(new Error('Invalid or expired token'));
+      if (user.passwordChangedAt && user.passwordChangedAt.getTime() > payload.iat * 1000) {
+        return next(new Error('Invalid or expired token'));
+      }
+      socket.user = payload;
+      return next();
+    } catch {
+      return next(new Error('Invalid or expired token'));
+    }
+  })();
 });
 
 async function memberOf(userId, circleId) {

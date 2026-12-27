@@ -52,6 +52,11 @@ export async function postLocation(req, res, next) {
             recordedAt: location.recordedAt,
           },
         });
+      } else {
+        req.app.locals.io?.to(`circle:${circle.id}`).emit('circle:location-removed', {
+          circleId: circle.id,
+          userId: req.user.sub,
+        });
       }
     }
 
@@ -66,11 +71,13 @@ export async function circleLocations(req, res, next) {
     const now = new Date();
     const locations = [];
     let changed = false;
+    const expiredUserIds = [];
     for (const member of req.circle.members) {
       if (member.sharingEnabled && member.sharingUntil && member.sharingUntil <= now) {
         member.sharingEnabled = false;
         member.sharingUntil = null;
         changed = true;
+        expiredUserIds.push(member.user.toString());
       }
       const isActive = activeSharing(member, now);
       if (!isActive) continue;
@@ -88,7 +95,15 @@ export async function circleLocations(req, res, next) {
         recordedAt: location.recordedAt,
       });
     }
-    if (changed) await req.circle.save();
+    if (changed) {
+      await req.circle.save();
+      for (const userId of expiredUserIds) {
+        req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+          circleId: req.params.id,
+          userId,
+        });
+      }
+    }
     return sendSuccess(res, { locations });
   } catch (error) {
     return next(error);
@@ -103,17 +118,15 @@ export async function updateSharing(req, res, next) {
     if (result.data.duration === 'off' || !result.data.enabled) {
       member.sharingEnabled = false;
       member.sharingUntil = null;
+      req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+        circleId: req.params.id,
+        userId: req.user.sub,
+      });
     } else {
       member.sharingEnabled = true;
       member.sharingUntil = result.data.duration === 'until-off' ? null : sharingUntil(result.data.duration);
     }
     await req.circle.save();
-    if (!member.sharingEnabled) {
-      req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
-        circleId: req.params.id,
-        userId: req.user.sub,
-      });
-    }
     return sendSuccess(res, {
       sharing: {
         enabled: member.sharingEnabled,
