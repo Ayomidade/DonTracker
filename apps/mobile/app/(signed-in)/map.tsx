@@ -7,7 +7,6 @@ import NetInfo from '@react-native-community/netinfo';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { io, type Socket } from 'socket.io-client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText, Button, Card, Screen } from '../../src/components';
 import { listCircles, type Circle } from '../../src/services/circlesApi';
@@ -22,7 +21,7 @@ export default function MapScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const tabBarHeight = useBottomTabBarHeight();
+  const tabBarHeight = 0; // screen already ends above the tab bar
   const mapRef = useRef<MapView>(null);
   const socketRef = useRef<Socket | null>(null);
   const [permission, setPermission] = useState<Location.PermissionStatus | null>(null);

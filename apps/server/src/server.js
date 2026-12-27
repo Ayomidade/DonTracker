@@ -87,28 +87,32 @@ io.on('connection', (socket) => {
 });
 
 setInterval(async () => {
-  const now = new Date();
-  const circles = await Circle.find({
-    members: { $elemMatch: { sharingEnabled: true, sharingUntil: { $lte: now } } },
-  });
-  for (const circle of circles) {
-    const expiredIds = [];
-    for (const member of circle.members) {
-      if (member.sharingEnabled && member.sharingUntil && member.sharingUntil <= now) {
-        member.sharingEnabled = false;
-        member.sharingUntil = null;
-        expiredIds.push(member.user.toString());
+  try {
+    const now = new Date();
+    const circles = await Circle.find({
+      members: { $elemMatch: { sharingEnabled: true, sharingUntil: { $lte: now } } },
+    });
+    for (const circle of circles) {
+      const expiredIds = [];
+      for (const member of circle.members) {
+        if (member.sharingEnabled && member.sharingUntil && member.sharingUntil <= now) {
+          member.sharingEnabled = false;
+          member.sharingUntil = null;
+          expiredIds.push(member.user.toString());
+        }
+      }
+      if (expiredIds.length > 0) {
+        await circle.save();
+        for (const userId of expiredIds) {
+          io.to(`circle:${circle.id}`).emit('circle:location-removed', {
+            circleId: circle.id,
+            userId,
+          });
+        }
       }
     }
-    if (expiredIds.length > 0) {
-      await circle.save();
-      for (const userId of expiredIds) {
-        io.to(`circle:${circle.id}`).emit('circle:location-removed', {
-          circleId: circle.id,
-          userId,
-        });
-      }
-    }
+  } catch (error) {
+    console.error('Sharing expiry check failed:', error.message);
   }
 }, 30 * 1000).unref();
 
