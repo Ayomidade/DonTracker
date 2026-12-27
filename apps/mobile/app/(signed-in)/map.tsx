@@ -7,6 +7,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { io, type Socket } from 'socket.io-client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText, Button, Card, Screen } from '../../src/components';
 import { listCircles, type Circle } from '../../src/services/circlesApi';
@@ -21,6 +22,7 @@ export default function MapScreen() {
   const { user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const tabBarHeight = useBottomTabBarHeight();
   const mapRef = useRef<MapView>(null);
   const socketRef = useRef<Socket | null>(null);
   const [permission, setPermission] = useState<Location.PermissionStatus | null>(null);
@@ -93,16 +95,23 @@ export default function MapScreen() {
   useEffect(() => {
     if (permission !== Location.PermissionStatus.GRANTED || !token) return;
     let stopped = false;
+    let resolvedSubscription: Location.LocationSubscription | null = null;
     void Location.watchPositionAsync(
       { accuracy: Location.Accuracy.Balanced, distanceInterval: 50 },
       (location) => {
         if (!stopped) void postLocation(token, location.coords.latitude, location.coords.longitude, location.coords.accuracy, undefined);
       },
     ).then((subscription) => {
-      locationSubscription.current = subscription;
+      if (stopped) {
+        subscription.remove();
+      } else {
+        resolvedSubscription = subscription;
+        locationSubscription.current = subscription;
+      }
     });
     return () => {
       stopped = true;
+      resolvedSubscription?.remove();
       locationSubscription.current?.remove();
       locationSubscription.current = null;
     };
@@ -165,11 +174,31 @@ export default function MapScreen() {
     }, 400);
   }
 
+  const currentCircle = circles.find((circle) => circle._id === circleId);
+  const currentMember = currentCircle?.members.find((member) => {
+    const id = typeof member.user === 'string' ? member.user : member.user._id;
+    return id === user?.id;
+  });
+
   async function setSharing(enabled: boolean, duration: 'off' | '15m' | '1h' | '8h' | 'until-off') {
     if (!token || !circleId) return;
     setSharingLoading(true);
     try {
-      await updateSharing(token, circleId, enabled, duration);
+      const response = await updateSharing(token, circleId, enabled, duration);
+      const sharing = response.data?.sharing;
+      setCircles((current) => current.map((circle) => {
+        if (circle._id !== circleId) return circle;
+        return {
+          ...circle,
+          members: circle.members.map((member) => {
+            const id = typeof member.user === 'string' ? member.user : member.user._id;
+            return id === user?.id
+              ? { ...member, sharingEnabled: sharing?.enabled ?? enabled, sharingUntil: sharing?.sharingUntil ?? (duration === 'until-off' ? null : undefined) }
+              : member;
+          }),
+        };
+      }));
+      if (enabled) await sendCurrentLocation();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not update sharing');
     } finally {
@@ -177,11 +206,24 @@ export default function MapScreen() {
     }
   }
 
-  const currentCircle = circles.find((circle) => circle._id === circleId);
-  const currentMember = currentCircle?.members.find((member) => {
-    const id = typeof member.user === 'string' ? member.user : member.user._id;
-    return id === user?.id;
-  });
+  useEffect(() => {
+    if (!currentMember?.sharingEnabled || !currentMember.sharingUntil) return;
+    const timeout = new Date(currentMember.sharingUntil).getTime() - Date.now();
+    if (timeout <= 0) {
+      setLocations((current) => current.filter((item) => item.user.id !== user?.id));
+      return;
+    }
+    const timer = setTimeout(() => {
+      setLocations((current) => current.filter((item) => item.user.id !== user?.id));
+      setCircles((current) => current.map((circle) => circle._id === circleId
+        ? { ...circle, members: circle.members.map((member) => {
+            const id = typeof member.user === 'string' ? member.user : member.user._id;
+            return id === user?.id ? { ...member, sharingEnabled: false, sharingUntil: null } : member;
+          }) }
+        : circle));
+    }, timeout);
+    return () => clearTimeout(timer);
+  }, [currentMember?.sharingEnabled, currentMember?.sharingUntil, circleId, user?.id]);
 
   if (permission !== Location.PermissionStatus.GRANTED) {
     return (
@@ -230,44 +272,47 @@ export default function MapScreen() {
             ))}
           </ScrollView>
         ) : null}
-        <Pressable accessibilityRole="button" onPress={recenter} className="min-h-12 min-w-12 items-center justify-center rounded-[14px] bg-white">
-          <Ionicons name="locate-outline" size={24} color={colors.primary} />
-        </Pressable>
+        <View className="flex-row gap-2">
+          <Pressable accessibilityRole="button" onPress={() => setSharingOpen((open) => !open)} className="min-h-12 rounded-[14px] bg-white px-4 items-center justify-center">
+            <AppText variant="caption" tone="primary">Sharing</AppText>
+          </Pressable>
+          <Pressable accessibilityRole="button" onPress={recenter} className="min-h-12 min-w-12 items-center justify-center rounded-[14px] bg-white">
+            <Ionicons name="locate-outline" size={24} color={colors.primary} />
+          </Pressable>
+        </View>
       </View>
 
-      {locations.length === 0 ? (
-        <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: 96 }}>
+      {!sharingOpen && !sheetOpen && !selected && locations.length === 0 ? (
+        <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 76 }}>
           <AppText tone="muted">Alone in this circle</AppText>
         </View>
       ) : null}
 
-      <Pressable onPress={() => setSheetOpen((open) => !open)} className="absolute left-5 right-5 rounded-t-[14px] bg-white p-4" style={{ bottom: 56 }}>
-        <View className="h-1 w-10 self-center rounded-full bg-border" />
-        <AppText variant="titleSm" className="mt-3">Members</AppText>
-        {sheetOpen ? (
-          <ScrollView className="max-h-52 mt-3">
-            {locations.map((location) => (
-              <Pressable key={location.user.id} onPress={() => setSelected(location)} className="py-3 border-t border-border">
-                <AppText>{location.user.name}</AppText>
-                <AppText tone="muted" variant="caption">Updated {new Date(location.recordedAt).toLocaleTimeString()}</AppText>
-              </Pressable>
-            ))}
-          </ScrollView>
-        ) : null}
-      </Pressable>
+      {!sharingOpen && !selected ? (
+        <Pressable onPress={() => setSheetOpen((open) => !open)} className="absolute left-5 right-5 rounded-t-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 8 }}>
+          <View className="h-1 w-10 self-center rounded-full bg-border" />
+          <AppText variant="titleSm" className="mt-3">Members</AppText>
+          {sheetOpen ? (
+            <ScrollView className="max-h-52 mt-3">
+              {locations.map((location) => (
+                <Pressable key={location.user.id} onPress={() => { setSelected(location); setSheetOpen(false); }} className="py-3 border-t border-border">
+                  <AppText>{location.user.name}</AppText>
+                  <AppText tone="muted" variant="caption">Updated {new Date(location.recordedAt).toLocaleTimeString()}</AppText>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+        </Pressable>
+      ) : null}
 
-      {selected ? (
-        <View className="absolute left-5 right-5 bottom-16 rounded-[14px] bg-white p-4">
+      {selected && !sharingOpen ? (
+        <View className="absolute left-5 right-5 rounded-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 8 }}>
           <AppText variant="titleSm">{selected.user.name}</AppText>
           <AppText tone="muted" variant="caption" className="mt-1">Updated {new Date(selected.recordedAt).toLocaleTimeString()}</AppText>
           <Pressable accessibilityRole="button" onPress={() => setSelected(null)} className="absolute right-3 top-3 min-h-12 min-w-12 items-center justify-center">
             <Ionicons name="close" size={24} color={colors.text} />
           </Pressable>
-          {selected.user.id === user?.id ? (
-            <View className="mt-3">
-              <Button title="My sharing controls" variant="secondary" onPress={() => setSharingOpen((open) => !open)} />
-            </View>
-          ) : (
+          {selected.user.id !== user?.id ? (
             <View className="mt-3">
               <Button
                 title="Directions"
@@ -277,29 +322,40 @@ export default function MapScreen() {
                 }}
               />
             </View>
-          )}
-          {sharingOpen && selected.user.id === user?.id ? (
-            <View className="mt-4 gap-2">
-              <AppText tone="muted" variant="caption">
-                {currentMember?.sharingEnabled
-                  ? currentMember.sharingUntil
-                    ? `Sharing until ${new Date(currentMember.sharingUntil).toLocaleString()}`
-                    : 'Sharing until turned off'
-                  : 'Sharing paused'}
-              </AppText>
-              <Button title="Share 15 minutes" loading={sharingLoading} onPress={() => setSharing(true, '15m')} />
-              <Button title="Share 1 hour" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '1h')} />
-              <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
-              <Button title="Share until turned off" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, 'until-off')} />
-              <Button title="Pause sharing" variant="danger" loading={sharingLoading} onPress={() => setSharing(false, 'off')} />
-            </View>
           ) : null}
         </View>
       ) : null}
 
-      <Pressable accessibilityRole="button" onPress={sendCurrentLocation} className="absolute right-5 min-h-12 min-w-12 items-center justify-center rounded-full bg-reach-green" style={{ bottom: 72 }}>
-        <Ionicons name="navigate-outline" size={24} color="#FFFFFF" />
-      </Pressable>
+      {sharingOpen ? (
+        <View className="absolute left-5 right-5 rounded-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 8 }}>
+          <View className="flex-row items-center justify-between">
+            <AppText variant="titleSm">Sharing</AppText>
+            <Pressable accessibilityRole="button" onPress={() => setSharingOpen(false)} className="min-h-12 min-w-12 items-center justify-center">
+              <Ionicons name="close" size={24} color={colors.text} />
+            </Pressable>
+          </View>
+          <View className="mt-3 gap-2">
+            <AppText tone="muted" variant="caption">
+              {currentMember?.sharingEnabled
+                ? currentMember.sharingUntil
+                  ? `Sharing until ${new Date(currentMember.sharingUntil).toLocaleString()}`
+                  : 'Sharing until turned off'
+                : 'Sharing paused'}
+            </AppText>
+            <Button title="Share 15 minutes" loading={sharingLoading} onPress={() => setSharing(true, '15m')} />
+            <Button title="Share 1 hour" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '1h')} />
+            <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
+            <Button title="Share until turned off" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, 'until-off')} />
+            <Button title="Pause sharing" variant="danger" loading={sharingLoading} onPress={() => setSharing(false, 'off')} />
+          </View>
+        </View>
+      ) : null}
+
+      {!sharingOpen && !selected && !sheetOpen ? (
+        <Pressable accessibilityRole="button" onPress={sendCurrentLocation} className="absolute right-5 min-h-12 min-w-12 items-center justify-center rounded-full bg-reach-green" style={{ bottom: tabBarHeight + 88 }}>
+          <Ionicons name="navigate-outline" size={24} color="#FFFFFF" />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
