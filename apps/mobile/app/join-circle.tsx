@@ -32,7 +32,8 @@ export default function JoinCircleScreen() {
   return (
     <Screen>
       <Card>
-        <AppText variant="title">Join circle</AppText>
+        <Button title="Back" variant="secondary" onPress={() => router.back()} />
+        <AppText variant="title" className="mt-4">Join circle</AppText>
         <View className="mt-6 gap-4">
           <TextField label="Invite code" value={code} onChangeText={setCode} autoCapitalize="characters" />
           {error ? <AppText tone="danger">{error}</AppText> : null}

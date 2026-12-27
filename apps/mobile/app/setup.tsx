@@ -1,9 +1,14 @@
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import { View } from 'react-native';
-import { AppText, Button, Card, Screen } from '../../src/components';
+import { AppText, Button, Card, Screen } from '../src/components';
+import { useAuth } from '../src/store/AuthContext';
 
 export default function SetupScreen() {
   const router = useRouter();
+  const { token, loading } = useAuth();
+  if (loading) return null;
+  if (!token) return <Redirect href="/(auth)/login" />;
+
   return (
     <Screen>
       <Card>

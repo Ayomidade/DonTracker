@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { Pressable, View } from 'react-native';
-import { AppText, Button, Card, EmptyState, Screen } from '../../src/components';
+import { AppText, Button, Card, Screen } from '../../src/components';
 import { listCircles, type Circle } from '../../src/services/circlesApi';
 import { useAuth } from '../../src/store/AuthContext';
 
@@ -37,17 +37,17 @@ export default function CircleTab() {
   }
 
   useFocusEffect(useCallback(() => { void load(); }, [token]));
+  useEffect(() => {
+    if (!loading && !error && circles.length === 0) {
+      router.replace('/setup');
+    }
+  }, [loading, error, circles.length, router]);
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <AppText variant="title">Circles</AppText>
       {loading ? <AppText tone="muted" className="mt-5">Loading circles...</AppText> : null}
       {error ? <AppText tone="danger" className="mt-5">{error}</AppText> : null}
-      {!loading && !error && circles.length === 0 ? (
-        <Card>
-          <EmptyState title="E quiet here." description="Invite your people or create a circle." />
-        </Card>
-      ) : null}
       {!loading && circles.map((circle) => (
         <Pressable
           key={circle._id}

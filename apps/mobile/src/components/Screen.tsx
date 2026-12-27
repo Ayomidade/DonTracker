@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
 type ScreenProps = {
   children: ReactNode;
   scroll?: boolean;
+  edges?: readonly Edge[];
 };
 
-export function Screen({ children, scroll = true }: ScreenProps) {
+export function Screen({ children, scroll = true, edges = ['top', 'bottom'] }: ScreenProps) {
   const content = (
     <View className="w-full max-w-[720px] self-center">
       {children}
@@ -15,7 +16,7 @@ export function Screen({ children, scroll = true }: ScreenProps) {
   );
 
   return (
-    <SafeAreaView edges={['top', 'bottom']} className="flex-1 bg-cream">
+    <SafeAreaView edges={edges} className="flex-1 bg-cream">
       <KeyboardAvoidingView
         className="flex-1"
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}

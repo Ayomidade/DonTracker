@@ -34,7 +34,8 @@ export default function CreateCircleScreen() {
   return (
     <Screen>
       <Card>
-        <AppText variant="title">Create circle</AppText>
+        <Button title="Back" variant="secondary" onPress={() => router.back()} />
+        <AppText variant="title" className="mt-4">Create circle</AppText>
         <View className="mt-6 gap-4">
           <TextField label="Circle name" value={name} onChangeText={setName} />
           {error ? <AppText tone="danger">{error}</AppText> : null}

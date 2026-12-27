@@ -13,7 +13,7 @@ export default function ProfileScreen() {
   }
 
   return (
-    <Screen>
+    <Screen edges={['top']}>
       <Card>
         <AppText variant="title">Profile</AppText>
         <AppText className="mt-3">{user?.name}</AppText>

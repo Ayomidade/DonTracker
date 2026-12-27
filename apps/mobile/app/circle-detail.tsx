@@ -110,6 +110,9 @@ export default function CircleDetailScreen() {
 
   return (
     <Screen>
+      <View className="mb-4">
+        <Button title="Back" variant="secondary" onPress={() => router.back()} />
+      </View>
       {loading ? <AppText tone="muted">Loading circle...</AppText> : null}
       {error ? <AppText tone="danger">{error}</AppText> : null}
       {circle ? (

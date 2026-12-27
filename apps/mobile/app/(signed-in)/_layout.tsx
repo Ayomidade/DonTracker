@@ -1,7 +1,12 @@
 import { Redirect, Tabs } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/store/AuthContext';
 import { colors } from '../../src/theme';
+
+function iconColor(color: string | number | import('react-native').NativeColorValue | null | undefined) {
+  return typeof color === 'string' ? color : colors.primary;
+}
 
 export default function SignedInLayout() {
   const { token, loading } = useAuth();
@@ -19,14 +24,12 @@ export default function SignedInLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
-        tabBarStyle: { height: 64, paddingBottom: 8, paddingTop: 8 },
       }}
     >
-      <Tabs.Screen name="map" options={{ title: 'Map' }} />
-      <Tabs.Screen name="circle" options={{ title: 'Circle' }} />
-      <Tabs.Screen name="alerts" options={{ title: 'Alerts' }} />
-      <Tabs.Screen name="profile" options={{ title: 'Profile' }} />
-      <Tabs.Screen name="index" options={{ href: null }} />
+      <Tabs.Screen name="map" options={{ title: 'Map', tabBarIcon: ({ color, size }) => <Ionicons name="map-outline" size={size} color={iconColor(color)} /> }} />
+      <Tabs.Screen name="circle" options={{ title: 'Circle', tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" size={size} color={iconColor(color)} /> }} />
+      <Tabs.Screen name="alerts" options={{ title: 'Alerts', tabBarIcon: ({ color, size }) => <Ionicons name="notifications-outline" size={size} color={iconColor(color)} /> }} />
+      <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={iconColor(color)} /> }} />
     </Tabs>
   );
 }
