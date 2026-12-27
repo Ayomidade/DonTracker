@@ -9,6 +9,7 @@ import {
   useFonts,
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { View } from 'react-native';
+import { AuthProvider } from '../src/store/AuthContext';
 import { colors } from '../src/theme';
 
 export default function RootLayout() {
@@ -24,9 +25,9 @@ export default function RootLayout() {
   }
 
   return (
-    <>
+    <AuthProvider>
       <StatusBar style="dark" />
       <Stack screenOptions={{ headerShown: false }} />
-    </>
+    </AuthProvider>
   );
 }
