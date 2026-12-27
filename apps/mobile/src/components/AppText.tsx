@@ -5,6 +5,7 @@ type AppTextProps = TextProps & {
   variant?: 'caption' | 'body' | 'button' | 'titleSm' | 'title';
   tone?: 'text' | 'muted' | 'inverse' | 'primary' | 'danger';
   align?: TextStyle['textAlign'];
+  weight?: 'regular' | 'medium' | 'semiBold' | 'bold';
 };
 
 const fontByVariant = {
@@ -43,10 +44,20 @@ export function AppText({
   variant = 'body',
   tone = 'text',
   align,
+  weight,
   className,
   style,
   ...props
 }: AppTextProps) {
+  const fontFamily = weight
+    ? {
+        regular: typography.fontRegular,
+        medium: typography.fontMedium,
+        semiBold: typography.fontSemiBold,
+        bold: typography.fontBold,
+      }[weight]
+    : fontByVariant[variant];
+
   return (
     <Text
       {...props}
@@ -56,7 +67,7 @@ export function AppText({
         align && align in alignClasses ? alignClasses[align as keyof typeof alignClasses] : '',
         className,
       ].filter(Boolean).join(' ')}
-      style={[{ fontFamily: fontByVariant[variant] }, style]}
+      style={[{ fontFamily }, style]}
     />
   );
 }
