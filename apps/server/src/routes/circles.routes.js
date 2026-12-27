@@ -10,6 +10,7 @@ import {
   removeMember,
   viewCircle,
 } from '../controllers/circles.controller.js';
+import { circleLocations, updateSharing } from '../controllers/locations.controller.js';
 import { requireAuth } from '../middlewares/auth.middleware.js';
 import { requireCircleAdmin, requireCircleMember } from '../middlewares/circle.middleware.js';
 import { sendError } from '../utils/response.utils.js';
@@ -28,6 +29,8 @@ router.post('/join', joinLimiter, joinCircle);
 router.get('/', listCircles);
 router.post('/', createCircle);
 router.get('/:id', requireCircleMember, viewCircle);
+router.get('/:id/locations', requireCircleMember, circleLocations);
+router.patch('/:id/sharing', requireCircleMember, updateSharing);
 router.post('/:id/invite', requireCircleMember, requireCircleAdmin, newInviteCode);
 router.post('/:id/leave', requireCircleMember, leaveCircle);
 router.delete('/:id/members/:userId', requireCircleMember, requireCircleAdmin, removeMember);

@@ -1,0 +1,117 @@
+import { z } from 'zod';
+import Circle from '../models/circle.model.js';
+import LastLocation from '../models/last-location.model.js';
+import { activeSharing, sharingUntil } from '../services/sharing.service.js';
+import { memberIn } from '../services/circle.service.js';
+import { sendError, sendSuccess } from '../utils/response.utils.js';
+
+const locationSchema = z.object({
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  accuracy: z.number().finite().min(0).optional(),
+  battery: z.number().finite().min(0).max(100).optional(),
+});
+
+const sharingSchema = z.object({
+  enabled: z.boolean(),
+  duration: z.enum(['off', '15m', '1h', '8h']),
+});
+
+export async function postLocation(req, res, next) {
+  try {
+    const result = locationSchema.safeParse(req.body);
+    if (!result.success) return sendError(res, 'Validation failed', 400, result.error.flatten().fieldErrors);
+    const location = await LastLocation.findOneAndUpdate(
+      { user: req.user.sub },
+      {
+        $set: {
+          point: { type: 'Point', coordinates: [result.data.longitude, result.data.latitude] },
+          accuracy: result.data.accuracy ?? null,
+          battery: result.data.battery ?? null,
+          recordedAt: new Date(),
+        },
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+
+    const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name');
+    for (const circle of circles) {
+      const member = memberIn(circle, req.user.sub);
+      if (activeSharing(member)) {
+        req.app.locals.io?.to(`circle:${circle.id}`).emit('circle:location', {
+          circleId: circle.id,
+          userId: req.user.sub,
+          location: {
+            latitude: location.point.coordinates[1],
+            longitude: location.point.coordinates[0],
+            accuracy: location.accuracy,
+            battery: location.battery,
+            recordedAt: location.recordedAt,
+          },
+        });
+      }
+    }
+
+    return sendSuccess(res, { location: { latitude: location.point.coordinates[1], longitude: location.point.coordinates[0] } });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function circleLocations(req, res, next) {
+  try {
+    const now = new Date();
+    const locations = [];
+    let changed = false;
+    for (const member of req.circle.members) {
+      if (member.sharingEnabled && member.sharingUntil && member.sharingUntil <= now) {
+        member.sharingEnabled = false;
+        member.sharingUntil = null;
+        changed = true;
+      }
+      const isActive = activeSharing(member, now);
+      if (!isActive) continue;
+      const location = await LastLocation.findOne({ user: member.user }).populate('user', 'name');
+      if (!location) continue;
+      locations.push({
+        user: {
+          id: location.user.id,
+          name: location.user.name,
+        },
+        latitude: location.point.coordinates[1],
+        longitude: location.point.coordinates[0],
+        accuracy: location.accuracy,
+        battery: location.battery,
+        recordedAt: location.recordedAt,
+      });
+    }
+    if (changed) await req.circle.save();
+    return sendSuccess(res, { locations });
+  } catch (error) {
+    return next(error);
+  }
+}
+
+export async function updateSharing(req, res, next) {
+  try {
+    const result = sharingSchema.safeParse(req.body);
+    if (!result.success) return sendError(res, 'Validation failed', 400, result.error.flatten().fieldErrors);
+    const member = memberIn(req.circle, req.user.sub);
+    if (result.data.duration === 'off' || !result.data.enabled) {
+      member.sharingEnabled = false;
+      member.sharingUntil = null;
+    } else {
+      member.sharingEnabled = true;
+      member.sharingUntil = sharingUntil(result.data.duration);
+    }
+    await req.circle.save();
+    return sendSuccess(res, {
+      sharing: {
+        enabled: member.sharingEnabled,
+        sharingUntil: member.sharingUntil,
+      },
+    });
+  } catch (error) {
+    return next(error);
+  }
+}

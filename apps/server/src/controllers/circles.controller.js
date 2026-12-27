@@ -88,6 +88,13 @@ export async function leaveCircle(req, res, next) {
     const admins = req.circle.members.filter((item) => item.role === 'admin');
     if (req.circle.members.length === 1) {
       await req.circle.deleteOne();
+      const io = req.app.locals.io;
+      for (const socket of io?.sockets.sockets.values() || []) {
+        if (socket.user?.sub === userId) {
+          socket.leave(`circle:${req.params.id}`);
+          socket.emit('circle:removed', { circleId: req.params.id });
+        }
+      }
       return sendSuccess(res, null, 'Circle deleted');
     }
     if (member.role === 'admin' && admins.length === 1) {
@@ -95,6 +102,13 @@ export async function leaveCircle(req, res, next) {
     }
     req.circle.members = req.circle.members.filter((item) => item.user.toString() !== userId.toString());
     await req.circle.save();
+    const io = req.app.locals.io;
+    for (const socket of io?.sockets.sockets.values() || []) {
+      if (socket.user?.sub === userId) {
+        socket.leave(`circle:${req.params.id}`);
+        socket.emit('circle:removed', { circleId: req.params.id });
+      }
+    }
     return sendSuccess(res, null, 'Left circle');
   } catch (error) {
     return next(error);
@@ -113,6 +127,13 @@ export async function removeMember(req, res, next) {
     }
     req.circle.members = req.circle.members.filter((item) => item.user.toString() !== targetId);
     await req.circle.save();
+    const io = req.app.locals.io;
+    for (const socket of io?.sockets.sockets.values() || []) {
+      if (socket.user?.sub === targetId) {
+        socket.leave(`circle:${req.params.id}`);
+        socket.emit('circle:removed', { circleId: req.params.id });
+      }
+    }
     return sendSuccess(res, null, 'Member removed');
   } catch (error) {
     return next(error);

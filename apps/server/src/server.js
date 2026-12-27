@@ -2,6 +2,11 @@ import 'dotenv/config';
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
+import http from 'node:http';
+import { Server as SocketServer } from 'socket.io';
+import jwt from 'jsonwebtoken';
+import Circle from './models/circle.model.js';
+import locationsRoutes from './routes/locations.routes.js';
 import { connectDatabase } from './config/db.js';
 import authRoutes from './routes/auth.routes.js';
 import circlesRoutes from './routes/circles.routes.js';
@@ -23,10 +28,47 @@ app.use(express.json());
 app.use('/api/v1', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/circles', circlesRoutes);
+app.use('/api/v1/locations', locationsRoutes);
 app.use('/api/v1/users', usersRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
+
+const httpServer = http.createServer(app);
+const io = new SocketServer(httpServer, { cors: { origin: true, credentials: true } });
+app.locals.io = io;
+
+io.use((socket, next) => {
+  const bearer = socket.handshake.headers.authorization;
+  const token = socket.handshake.auth?.token || (bearer?.startsWith('Bearer ') ? bearer.slice(7) : null);
+  if (!token) return next(new Error('Authentication required'));
+  try {
+    socket.user = jwt.verify(token, process.env.JWT_SECRET);
+    return next();
+  } catch {
+    return next(new Error('Invalid or expired token'));
+  }
+});
+
+async function memberOf(userId, circleId) {
+  const circle = await Circle.findById(circleId);
+  return circle?.members.some((member) => member.user.toString() === userId.toString()) ? circle : null;
+}
+
+io.on('connection', (socket) => {
+  socket.on('join-circle', async ({ circleId } = {}) => {
+    const circle = await memberOf(socket.user.sub, circleId);
+    if (!circle) {
+      socket.emit('circle:error', { message: 'You are not a member of this circle' });
+      return;
+    }
+    socket.join(`circle:${circleId}`);
+  });
+
+  socket.on('leave-circle', ({ circleId } = {}) => {
+    socket.leave(`circle:${circleId}`);
+  });
+});
 
 async function startServer() {
   if (!process.env.MONGODB_URI) {
@@ -34,7 +76,7 @@ async function startServer() {
   }
 
   await connectDatabase();
-  app.listen(port, '0.0.0.0', () => {
+  httpServer.listen(port, '0.0.0.0', () => {
     console.log(`DonReach server listening on port ${port}`);
   });
 }
