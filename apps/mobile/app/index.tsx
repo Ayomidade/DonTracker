@@ -24,7 +24,7 @@ export default function SplashScreen() {
       </View>
     );
   }
-  if (token) return <Redirect href="/(signed-in)" />;
+  if (token) return <Redirect href="/(signed-in)/map" />;
   if (!onboardingSeen) return <Redirect href="/onboarding" />;
   return <Redirect href="/(auth)/login" />;
 }

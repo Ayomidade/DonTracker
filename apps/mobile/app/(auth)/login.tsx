@@ -23,7 +23,7 @@ export default function LoginScreen() {
       const response = await login(email.trim(), password);
       if (response.data?.token && response.data.user) {
         await signIn(response.data.token, response.data.user);
-        router.replace('/(signed-in)');
+        router.replace('/(signed-in)/map');
       }
     } catch (requestError) {
       if (requestError instanceof Error && /email is not verified/i.test(requestError.message)) {

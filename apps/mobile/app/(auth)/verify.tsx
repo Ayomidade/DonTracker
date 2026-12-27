@@ -32,7 +32,7 @@ export default function VerifyScreen() {
       const response = await verifyEmail(email, code);
       if (response.data?.token && response.data.user) {
         await signIn(response.data.token, response.data.user);
-        router.replace('/(signed-in)');
+        router.replace('/(signed-in)/map');
       }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not verify email');
