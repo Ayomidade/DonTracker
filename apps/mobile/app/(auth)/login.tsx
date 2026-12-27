@@ -29,12 +29,14 @@ export default function LoginScreen() {
       if (requestError instanceof Error && /email is not verified/i.test(requestError.message)) {
         try {
           await resendCode(email.trim(), 'verify-email');
-          router.push({ pathname: '/(auth)/verify', params: { email: email.trim() } });
-          return;
         } catch (resendError) {
-          setError(resendError instanceof Error ? resendError.message : 'Could not send verification code');
-          return;
+          if (!(resendError instanceof Error) || !/429|wait|cooldown|too many/i.test(resendError.message)) {
+            setError(resendError instanceof Error ? resendError.message : 'Could not send verification code');
+            return;
+          }
         }
+        router.push({ pathname: '/(auth)/verify', params: { email: email.trim() } });
+        return;
       }
       setError(requestError instanceof Error ? requestError.message : 'Could not log in');
     } finally {

@@ -4,6 +4,7 @@ import express from 'express';
 import mongoose from 'mongoose';
 import { connectDatabase } from './config/db.js';
 import authRoutes from './routes/auth.routes.js';
+import circlesRoutes from './routes/circles.routes.js';
 import healthRoutes from './routes/health.routes.js';
 import usersRoutes from './routes/users.routes.js';
 import { errorHandler, notFoundHandler } from './utils/response.utils.js';
@@ -21,6 +22,7 @@ app.use(express.json());
 
 app.use('/api/v1', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/circles', circlesRoutes);
 app.use('/api/v1/users', usersRoutes);
 
 app.use(notFoundHandler);
