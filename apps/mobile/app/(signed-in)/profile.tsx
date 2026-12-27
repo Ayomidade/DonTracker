@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { AppText, Button, Card, Screen } from '../../src/components';
 import { useAuth } from '../../src/store/AuthContext';
 
-export default function SignedInScreen() {
+export default function ProfileScreen() {
   const { user, signOut } = useAuth();
   const router = useRouter();
 
@@ -15,8 +15,9 @@ export default function SignedInScreen() {
   return (
     <Screen>
       <Card>
-        <AppText variant="title">Welcome{user?.name ? `, ${user.name}` : ''}</AppText>
-        <AppText tone="muted" className="mt-2">{user?.email}</AppText>
+        <AppText variant="title">Profile</AppText>
+        <AppText className="mt-3">{user?.name}</AppText>
+        <AppText tone="muted" className="mt-1">{user?.email}</AppText>
         <View className="mt-6">
           <Button title="Log out" variant="danger" onPress={logout} />
         </View>
