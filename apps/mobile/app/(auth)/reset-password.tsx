@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { AppText, Button, Card, Screen, TextField } from '../../src/components';
-import { resetPassword } from '../../src/services/authApi';
+import { resendCode, resetPassword } from '../../src/services/authApi';
 
 export default function ResetPasswordScreen() {
   const params = useLocalSearchParams<{ email?: string }>();
@@ -13,6 +13,27 @@ export default function ResetPasswordScreen() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(60);
+  const [sentMessage, setSentMessage] = useState('');
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
+
+  async function resend() {
+    if (cooldown > 0) return;
+    setError('');
+    setSentMessage('');
+    try {
+      await resendCode(email, 'reset-password');
+      setSentMessage('Code sent');
+      setCooldown(60);
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not resend code');
+    }
+  }
 
   async function submit() {
     setError('');
@@ -37,7 +58,9 @@ export default function ResetPasswordScreen() {
           <TextField label="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />
           <TextField label="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
           {error ? <AppText tone="danger">{error}</AppText> : null}
+          {sentMessage ? <AppText tone="primary">{sentMessage}</AppText> : null}
           <Button title="Reset password" onPress={submit} loading={loading} />
+          <Button title={cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'} variant="secondary" onPress={resend} disabled={cooldown > 0} />
         </View>
       </Card>
     </Screen>

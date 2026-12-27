@@ -28,10 +28,10 @@ export async function verifyEmail(email: string, code: string) {
   });
 }
 
-export async function resendCode(email: string) {
+export async function resendCode(email: string, purpose: 'verify-email' | 'reset-password') {
   return fetchApi<null>('/auth/resend-code', {
     method: 'POST',
-    body: JSON.stringify({ email }),
+    body: JSON.stringify({ email, purpose }),
   });
 }
 

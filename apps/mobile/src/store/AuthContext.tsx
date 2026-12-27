@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import * as SecureStore from 'expo-secure-store';
 import { getMe, type AuthUser } from '../services/authApi';
+import { ApiError, setUnauthorizedHandler } from '../services/api';
 
 type AuthContextValue = {
   token: string | null;
@@ -18,6 +19,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void SecureStore.deleteItemAsync('donreach_token');
+      setToken(null);
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
+  useEffect(() => {
     void (async () => {
       let stored: string | null = null;
       try {
@@ -33,7 +43,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : '';
-        if (/invalid|expired|authentication|user not found/i.test(message)) {
+        if (error instanceof ApiError && error.status === 401 || /invalid|expired|authentication|user not found/i.test(message)) {
           await SecureStore.deleteItemAsync('donreach_token');
           setToken(null);
         } else if (stored) {

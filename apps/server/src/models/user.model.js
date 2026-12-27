@@ -8,6 +8,7 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true, select: false },
     avatar: { type: String, default: '' },
     isVerified: { type: Boolean, default: false },
+    passwordChangedAt: { type: Date, default: null },
     pushTokens: [{ type: String }],
   },
   { timestamps: true },

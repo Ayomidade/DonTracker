@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router';
 import { View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { AppText, Button, Card, Screen, TextField } from '../../src/components';
-import { login } from '../../src/services/authApi';
+import { login, resendCode } from '../../src/services/authApi';
 import { useAuth } from '../../src/store/AuthContext';
 
 export default function LoginScreen() {
@@ -26,6 +26,16 @@ export default function LoginScreen() {
         router.replace('/(signed-in)');
       }
     } catch (requestError) {
+      if (requestError instanceof Error && /email is not verified/i.test(requestError.message)) {
+        try {
+          await resendCode(email.trim(), 'verify-email');
+          router.push({ pathname: '/(auth)/verify', params: { email: email.trim() } });
+          return;
+        } catch (resendError) {
+          setError(resendError instanceof Error ? resendError.message : 'Could not send verification code');
+          return;
+        }
+      }
       setError(requestError instanceof Error ? requestError.message : 'Could not log in');
     } finally {
       setLoading(false);

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
+import { sendError } from '../utils/response.utils.js';
 import {
   forgotPassword,
   login,
@@ -15,7 +16,7 @@ const authLimiter = rateLimit({
   limit: 20,
   standardHeaders: 'draft-7',
   legacyHeaders: false,
-  message: { success: false, message: 'Too many requests. Please try again later.' },
+  handler: (req, res) => sendError(res, 'Too many requests. Please try again later.', 429),
 });
 
 router.use(authLimiter);

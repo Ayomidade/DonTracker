@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
@@ -14,6 +14,14 @@ export default function VerifyScreen() {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [sentMessage, setSentMessage] = useState('');
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setTimeout(() => setCooldown((value) => value - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [cooldown]);
 
   async function submit() {
     setError('');
@@ -34,9 +42,13 @@ export default function VerifyScreen() {
   }
 
   async function resend() {
+    if (cooldown > 0) return;
     setError('');
+    setSentMessage('');
     try {
-      await resendCode(email);
+      await resendCode(email, 'verify-email');
+      setSentMessage('Code sent');
+      setCooldown(60);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not resend code');
     }
@@ -50,8 +62,9 @@ export default function VerifyScreen() {
         <View className="mt-6 gap-4">
           <TextField label="6-digit code" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={6} />
           {error ? <AppText tone="danger">{error}</AppText> : null}
+          {sentMessage ? <AppText tone="primary">{sentMessage}</AppText> : null}
           <Button title="Verify" onPress={submit} loading={loading} />
-          <Button title="Resend code" variant="secondary" onPress={resend} />
+          <Button title={cooldown > 0 ? `Resend in ${cooldown}s` : 'Resend code'} variant="secondary" onPress={resend} disabled={cooldown > 0} />
         </View>
       </Card>
     </Screen>

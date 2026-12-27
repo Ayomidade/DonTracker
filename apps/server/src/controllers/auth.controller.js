@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import Otp from '../models/otp.model.js';
@@ -21,13 +22,24 @@ function validate(res, schema, value) {
 }
 
 async function issueOtp(email, purpose) {
+  const recent = await Otp.findOne({
+    email,
+    sentAt: { $gt: new Date(Date.now() - 60 * 1000) },
+  }).sort({ sentAt: -1 });
+  if (recent) {
+    const retryAfterSeconds = Math.ceil((recent.sentAt.getTime() + 60 * 1000 - Date.now()) / 1000);
+    const error = new Error(`Please wait ${retryAfterSeconds} seconds before requesting another code`);
+    error.statusCode = 429;
+    throw error;
+  }
   await Otp.deleteMany({ email, purpose });
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const code = String(crypto.randomInt(100000, 1000000));
   await Otp.create({
     email,
     purpose,
     codeHash: await bcrypt.hash(code, 12),
     expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    sentAt: new Date(),
   });
   await sendOtpEmail(email, code, purpose);
 }
@@ -61,15 +73,22 @@ export async function register(req, res, next) {
     if (!email || !password) return;
     if (name.length < 2 || name.length > 80) return sendError(res, 'Name must be 2 to 80 characters', 400);
 
-    if (await User.findOne({ email })) return sendError(res, 'An account with this email already exists', 409);
-    await User.create({
+    const existing = await User.findOne({ email });
+    if (existing?.isVerified) return sendError(res, 'An account with this email already exists', 409);
+    const details = {
       name,
       email,
       phone: typeof req.body.phone === 'string' ? req.body.phone.trim() : '',
       passwordHash: await bcrypt.hash(password, 12),
-    });
+      isVerified: false,
+    };
+    if (existing) {
+      await User.updateOne({ _id: existing._id }, details);
+    } else {
+      await User.create(details);
+    }
     await issueOtp(email, 'verify-email');
-    return sendSuccess(res, { email }, 'Account created. Verification code sent.', 201);
+    return sendSuccess(res, { email }, existing ? 'Details updated. Verification code sent.' : 'Account created. Verification code sent.', existing ? 200 : 201);
   } catch (error) {
     return next(error);
   }
@@ -95,17 +114,16 @@ export async function verify(req, res, next) {
 export async function resendCode(req, res, next) {
   try {
     const email = validate(res, emailSchema, req.body.email);
+    const purpose = req.body.purpose;
     if (!email) return;
+    if (!['verify-email', 'reset-password'].includes(purpose)) {
+      return sendError(res, 'A valid purpose is required', 400);
+    }
     const user = await User.findOne({ email });
     if (!user) return sendError(res, 'Account not found', 404);
-    const resetOtp = await Otp.findOne({ email, purpose: 'reset-password' });
-    if (resetOtp) {
-      await issueOtp(email, 'reset-password');
-      return sendSuccess(res, { email }, 'Password reset code sent');
-    }
-    if (user.isVerified) return sendError(res, 'Email is already verified', 400);
-    await issueOtp(email, 'verify-email');
-    return sendSuccess(res, { email }, 'Verification code sent');
+    if (purpose === 'verify-email' && user.isVerified) return sendError(res, 'Email is already verified', 400);
+    await issueOtp(email, purpose);
+    return sendSuccess(res, { email, purpose }, purpose === 'reset-password' ? 'Password reset code sent' : 'Verification code sent');
   } catch (error) {
     return next(error);
   }
@@ -150,6 +168,8 @@ export async function resetPassword(req, res, next) {
     const user = await User.findOne({ email }).select('+passwordHash');
     if (!user) return sendError(res, 'Account not found', 404);
     user.passwordHash = await bcrypt.hash(password, 12);
+    user.passwordChangedAt = new Date();
+    user.isVerified = true;
     await user.save();
     return sendSuccess(res, null, 'Password reset successful');
   } catch (error) {
