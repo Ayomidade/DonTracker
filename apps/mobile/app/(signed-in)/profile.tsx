@@ -33,7 +33,11 @@ export default function ProfileScreen() {
         <AppText variant="title">Profile</AppText>
         <AppText className="mt-3">{user?.name}</AppText>
         <AppText tone="muted" className="mt-1">{user?.email}</AppText>
-        <View className="mt-6">
+        <View className="mt-6 gap-3">
+          <Button title="Edit profile" onPress={() => router.push('/edit-profile')} />
+          <Button title="Privacy" variant="secondary" onPress={() => router.push('/privacy')} />
+          <Button title="Notifications" variant="secondary" onPress={() => router.push('/notifications-settings')} />
+          <Button title="Delete account" variant="danger" onPress={() => router.push('/delete-account')} />
           <Button title="Log out" variant="danger" onPress={logout} />
         </View>
       </Card>
