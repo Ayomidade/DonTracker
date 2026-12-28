@@ -13,6 +13,7 @@ import { listCircles, type Circle } from '../../src/services/circlesApi';
 import { getCircleLocations, postLocation, updateSharing, type LiveLocation } from '../../src/services/liveApi';
 import { useAuth } from '../../src/store/AuthContext';
 import { startBackgroundLocation, stopBackgroundLocation } from '../../src/services/backgroundLocation';
+import { resolveSos, sendSos } from '../../src/services/sosApi';
 import { colors } from '../../src/theme';
 
 const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08, longitudeDelta: 0.08 };
@@ -35,6 +36,11 @@ export default function MapScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sharingLoading, setSharingLoading] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
+  const [sosCountdown, setSosCountdown] = useState<number | null>(null);
+  const [sosLoading, setSosLoading] = useState(false);
+  const [sosError, setSosError] = useState('');
+  const [activeSosId, setActiveSosId] = useState<string | null>(null);
+  const sosHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [explainerSeen, setExplainerSeen] = useState(false);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
 
@@ -211,6 +217,42 @@ export default function MapScreen() {
     }
   }
 
+  function beginSosHold() {
+    setSosError('');
+    sosHoldTimer.current = setTimeout(() => setSosCountdown(5), 3000);
+  }
+
+  function cancelSosHold() {
+    if (sosHoldTimer.current) clearTimeout(sosHoldTimer.current);
+    sosHoldTimer.current = null;
+  }
+
+  useEffect(() => {
+    if (sosCountdown === null) return;
+    if (sosCountdown <= 0) {
+      void sendSosNow();
+      setSosCountdown(null);
+      return;
+    }
+    const timer = setTimeout(() => setSosCountdown((count) => count == null ? null : count - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [sosCountdown]);
+
+  async function sendSosNow() {
+    if (!token || !circleId) return;
+    setSosLoading(true);
+    setSosError('');
+    try {
+      const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const response = await sendSos(token, circleId, current.coords.latitude, current.coords.longitude);
+      setActiveSosId(response.data?.alert?._id || null);
+    } catch (requestError) {
+      setSosError(requestError instanceof Error ? requestError.message : 'Could not send SOS');
+    } finally {
+      setSosLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (!currentMember?.sharingEnabled || !currentMember.sharingUntil) return;
     const timeout = new Date(currentMember.sharingUntil).getTime() - Date.now();
@@ -287,6 +329,35 @@ export default function MapScreen() {
           </Pressable>
         </View>
       </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPressIn={beginSosHold}
+        onPressOut={cancelSosHold}
+        disabled={sosLoading}
+        className="absolute right-5 min-h-12 rounded-[14px] bg-sos-red px-4 items-center justify-center"
+        style={{ top: insets.top + 72 }}
+      >
+        <AppText variant="button" tone="inverse">{sosCountdown == null ? 'SOS' : `Sending in ${sosCountdown}`}</AppText>
+      </Pressable>
+      {sosCountdown != null ? (
+        <View className="absolute left-5 right-24 rounded-[14px] bg-white p-3" style={{ top: insets.top + 72 }}>
+          <AppText tone="danger">SOS countdown</AppText>
+          <Button title="Cancel" variant="secondary" onPress={() => setSosCountdown(null)} />
+        </View>
+      ) : null}
+      {sosError ? <AppText tone="danger" className="absolute left-5 right-5" style={{ top: insets.top + 132 }}>{sosError}</AppText> : null}
+      {activeSosId ? (
+        <View className="absolute left-5 right-5 rounded-[14px] bg-white p-3" style={{ top: insets.top + 132 }}>
+          <AppText tone="danger">SOS sent. This does not contact police or emergency services.</AppText>
+          <View className="mt-2">
+            <Button title="I'm safe" onPress={async () => {
+              if (token) await resolveSos(token, activeSosId);
+              setActiveSosId(null);
+            }} />
+          </View>
+        </View>
+      ) : null}
 
       {!sharingOpen && !sheetOpen && !selected && locations.length === 0 ? (
         <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 76 }}>

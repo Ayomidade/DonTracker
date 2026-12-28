@@ -15,6 +15,7 @@ import healthRoutes from './routes/health.routes.js';
 import usersRoutes from './routes/users.routes.js';
 import placesRoutes from './routes/places.routes.js';
 import alertsRoutes from './routes/alerts.routes.js';
+import sosRoutes from './routes/sos.routes.js';
 import { errorHandler, notFoundHandler } from './utils/response.utils.js';
 
 const app = express();
@@ -35,6 +36,7 @@ app.use('/api/v1/locations', locationsRoutes);
 app.use('/api/v1/users', usersRoutes);
 app.use('/api/v1', placesRoutes);
 app.use('/api/v1/alerts', alertsRoutes);
+app.use('/api/v1/sos', sosRoutes);
 
 app.use(notFoundHandler);
 app.use(errorHandler);
