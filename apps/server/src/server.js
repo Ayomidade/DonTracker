@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import express from 'express';
 import mongoose from 'mongoose';
@@ -133,7 +134,12 @@ async function startServer() {
   });
 }
 
-startServer().catch((error) => {
-  console.error('Failed to start DonReach server:', error.message);
-  process.exit(1);
-});
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === fileURLToPath(`file://${process.argv[1]}`);
+if (isMain) {
+  startServer().catch((error) => {
+    console.error('Failed to start DonReach server:', error.message);
+    process.exit(1);
+  });
+}
+
+export { app, httpServer, io };
