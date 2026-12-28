@@ -3,6 +3,9 @@ import { z } from 'zod';
 import Circle from '../models/circle.model.js';
 import { inviteExpiry, memberIn, uniqueInviteCode } from '../services/circle.service.js';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
+import Alert from '../models/alert.model.js';
+import User from '../models/user.model.js';
+import { sendExpoPush } from '../services/push.service.js';
 
 const nameSchema = z.string().trim().min(2).max(80);
 const codeSchema = z.string().trim().min(1).max(32);
@@ -63,6 +66,15 @@ export async function joinCircle(req, res, next) {
     if (memberIn(circle, req.user.sub)) return sendError(res, 'You are already a member', 409);
     circle.members.push({ user: req.user.sub, role: 'member', sharingEnabled: true, sharingUntil: null });
     await circle.save();
+    await Alert.create({
+      circle: circle.id,
+      user: req.user.sub,
+      type: 'join',
+      expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+    });
+    const joiner = await User.findById(req.user.sub).select('name');
+    const existing = await User.find({ _id: { $in: circle.members.map((member) => member.user).filter((id) => id.toString() !== req.user.sub) } }).select('pushTokens');
+    await sendExpoPush(existing.flatMap((item) => item.pushTokens || []), 'DonReach', `${joiner?.name || 'Someone'} joined ${circle.name}`, { type: 'join', circleId: circle.id });
     await populated(circle);
     return sendSuccess(res, { circle }, 'Joined circle');
   } catch (error) {

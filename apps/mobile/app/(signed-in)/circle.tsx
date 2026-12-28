@@ -63,6 +63,7 @@ export default function CircleTab() {
       <View className="mt-6 gap-3">
         <Button title="Create circle" onPress={() => router.push('/create-circle')} />
         <Button title="Join circle" variant="secondary" onPress={() => router.push('/join-circle')} />
+        {circles[0] ? <Button title="Saved places" variant="secondary" onPress={() => router.push({ pathname: '/saved-places', params: { circleId: circles[0]._id } })} /> : null}
       </View>
     </Screen>
   );

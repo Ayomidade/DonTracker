@@ -2,6 +2,9 @@ import { z } from 'zod';
 import Circle from '../models/circle.model.js';
 import LastLocation from '../models/last-location.model.js';
 import User from '../models/user.model.js';
+import Place from '../models/place.model.js';
+import Alert from '../models/alert.model.js';
+import { sendExpoPush } from '../services/push.service.js';
 import { activeSharing, sharingUntil } from '../services/sharing.service.js';
 import { memberIn } from '../services/circle.service.js';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
@@ -17,6 +20,58 @@ const sharingSchema = z.object({
   enabled: z.boolean(),
   duration: z.enum(['off', '15m', '1h', '8h', 'until-off']),
 });
+
+function haversineMeters(a, b) {
+  const earthRadius = 6371000;
+  const toRadians = (degrees) => degrees * Math.PI / 180;
+  const dLat = toRadians(b[1] - a[1]);
+  const dLon = toRadians(b[0] - a[0]);
+  const lat1 = toRadians(a[1]);
+  const lat2 = toRadians(b[1]);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return 2 * earthRadius * Math.asin(Math.sqrt(h));
+}
+
+async function checkPlaceAlerts(req, user, latitude, longitude, accuracy) {
+  const circles = await Circle.find({ 'members.user': req.user.sub }).select('_id');
+  const places = await Place.find({ circle: { $in: circles.map((circle) => circle.id) } });
+  for (const place of places) {
+    if (accuracy != null && accuracy > place.radius) continue;
+    const distance = haversineMeters([place.point.coordinates[0], place.point.coordinates[1]], [longitude, latitude]);
+    const exitBuffer = 25;
+    const activeArrival = await Alert.findOne({
+      circle: place.circle,
+      user: req.user.sub,
+      place: place.id,
+      type: 'arrive',
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    });
+    const inside = distance <= place.radius;
+    const outsideWithBuffer = distance > place.radius + exitBuffer;
+    if (inside && !activeArrival && place.alerts.arrival) {
+      await Alert.create({
+        circle: place.circle, user: req.user.sub, place: place.id, type: 'arrive',
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+      await notifyCircle(place.circle, `${user?.name || 'Someone'} arrived at ${place.name}`, place.id);
+    } else if (outsideWithBuffer && activeArrival && place.alerts.departure) {
+      activeArrival.status = 'resolved';
+      await activeArrival.save();
+      await Alert.create({
+        circle: place.circle, user: req.user.sub, place: place.id, type: 'leave',
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+      });
+      await notifyCircle(place.circle, `${user?.name || 'Someone'} left ${place.name}`, place.id);
+    }
+  }
+}
+
+async function notifyCircle(circleId, body, placeId) {
+  const circle = await Circle.findById(circleId).populate('members.user', 'pushTokens');
+  const tokens = circle.members.flatMap((member) => member.user?.pushTokens || []);
+  await sendExpoPush(tokens, 'DonReach', body, { type: 'place', placeId });
+}
 
 export async function postLocation(req, res, next) {
   try {
@@ -36,6 +91,7 @@ export async function postLocation(req, res, next) {
     );
 
     const user = await User.findById(req.user.sub).select('name');
+    await checkPlaceAlerts(req, user, result.data.latitude, result.data.longitude, result.data.accuracy);
     const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name');
     for (const circle of circles) {
       const member = memberIn(circle, req.user.sub);
