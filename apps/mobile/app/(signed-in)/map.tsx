@@ -12,6 +12,7 @@ import { AppText, Button, Card, Screen } from '../../src/components';
 import { listCircles, type Circle } from '../../src/services/circlesApi';
 import { getCircleLocations, postLocation, updateSharing, type LiveLocation } from '../../src/services/liveApi';
 import { useAuth } from '../../src/store/AuthContext';
+import { startBackgroundLocation, stopBackgroundLocation } from '../../src/services/backgroundLocation';
 import { colors } from '../../src/theme';
 
 const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08, longitudeDelta: 0.08 };
@@ -197,7 +198,12 @@ export default function MapScreen() {
           }),
         };
       }));
-      if (enabled) await sendCurrentLocation();
+      if (enabled) {
+        await startBackgroundLocation();
+        await sendCurrentLocation();
+      } else {
+        await stopBackgroundLocation();
+      }
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not update sharing');
     } finally {
@@ -213,6 +219,7 @@ export default function MapScreen() {
       return;
     }
     const timer = setTimeout(() => {
+      void stopBackgroundLocation();
       setLocations((current) => current.filter((item) => item.user.id !== user?.id));
       setCircles((current) => current.map((circle) => circle._id === circleId
         ? { ...circle, members: circle.members.map((member) => {

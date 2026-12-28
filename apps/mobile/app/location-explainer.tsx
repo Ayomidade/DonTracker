@@ -13,6 +13,13 @@ export default function LocationExplainerScreen() {
     router.replace('/(signed-in)/map');
   }
 
+  async function enableAlways() {
+    await Location.requestForegroundPermissionsAsync();
+    await Location.requestBackgroundPermissionsAsync();
+    await SecureStore.setItemAsync('donreach_location_explainer_seen', 'seen');
+    router.replace('/(signed-in)/map');
+  }
+
   return (
     <Screen>
       <Card>
@@ -22,6 +29,9 @@ export default function LocationExplainerScreen() {
         </AppText>
         <View className="mt-6">
           <Button title="Continue" onPress={continueToMap} />
+          <View className="mt-3">
+            <Button title="Enable background sharing" variant="secondary" onPress={enableAlways} />
+          </View>
         </View>
       </Card>
     </Screen>

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import * as SecureStore from 'expo-secure-store';
 import { getMe, type AuthUser } from '../services/authApi';
 import { ApiError, setUnauthorizedHandler } from '../services/api';
+import { stopBackgroundLocation } from '../services/backgroundLocation';
 
 type AuthContextValue = {
   token: string | null;
@@ -62,6 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   async function signOut() {
+    await stopBackgroundLocation();
     await SecureStore.deleteItemAsync('donreach_token');
     setToken(null);
     setUser(null);

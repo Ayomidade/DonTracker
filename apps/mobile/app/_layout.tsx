@@ -10,6 +10,7 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { View } from 'react-native';
 import { AuthProvider } from '../src/store/AuthContext';
+import '../src/tasks/locationTask';
 import { colors } from '../src/theme';
 
 export default function RootLayout() {
