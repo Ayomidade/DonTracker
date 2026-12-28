@@ -19,5 +19,14 @@ router.post('/me/push-token', requireAuth, async (req, res, next) => {
     return next(error);
   }
 });
+router.delete('/me/push-token', requireAuth, async (req, res, next) => {
+  try {
+    const token = typeof req.body.token === 'string' ? req.body.token.trim() : '';
+    await User.updateOne({ _id: req.user.sub }, { $pull: { pushTokens: token } });
+    return sendSuccess(res, null, 'Push token removed');
+  } catch (error) {
+    return next(error);
+  }
+});
 
 export default router;

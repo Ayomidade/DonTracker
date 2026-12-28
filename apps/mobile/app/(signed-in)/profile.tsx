@@ -2,10 +2,12 @@ import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { View } from 'react-native';
 import { AppText, Button, Card, Screen } from '../../src/components';
 import { useAuth } from '../../src/store/AuthContext';
-import { savePushToken } from '../../src/services/phase6Api';
+import { removePushToken, savePushToken } from '../../src/services/phase6Api';
 
 export default function ProfileScreen() {
   const { token, user, signOut } = useAuth();
@@ -14,15 +16,28 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!token) return;
     void (async () => {
+      if (Platform.OS === 'android') {
+        await Notifications.setNotificationChannelAsync('donreach-alerts', {
+          name: 'DonReach alerts',
+          importance: Notifications.AndroidImportance.HIGH,
+        });
+      }
       const permission = await Notifications.requestPermissionsAsync();
-      if (!permission.granted) return;
+      if (!permission.granted) {
+        console.warn('Push registration failed: notification permission not granted');
+        return;
+      }
       const projectId = Constants.expoConfig?.extra?.eas?.projectId;
       const push = await Notifications.getExpoPushTokenAsync(projectId ? { projectId } : undefined);
       await savePushToken(token, push.data);
-    })().catch(() => undefined);
+      await SecureStore.setItemAsync('donreach_push_token', push.data);
+    })().catch((error) => console.warn('Push registration failed:', error instanceof Error ? error.message : 'Unknown error'));
   }, [token]);
 
   async function logout() {
+    const pushToken = await SecureStore.getItemAsync('donreach_push_token');
+    if (token && pushToken) await removePushToken(token, pushToken).catch(() => undefined);
+    await SecureStore.deleteItemAsync('donreach_push_token');
     await signOut();
     router.replace('/(auth)/login');
   }

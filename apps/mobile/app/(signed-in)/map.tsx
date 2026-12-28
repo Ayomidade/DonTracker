@@ -13,7 +13,7 @@ import { listCircles, type Circle } from '../../src/services/circlesApi';
 import { getCircleLocations, postLocation, updateSharing, type LiveLocation } from '../../src/services/liveApi';
 import { useAuth } from '../../src/store/AuthContext';
 import { startBackgroundLocation, stopBackgroundLocation } from '../../src/services/backgroundLocation';
-import { resolveSos, sendSos } from '../../src/services/sosApi';
+import { activeSos, resolveSos, sendSos } from '../../src/services/sosApi';
 import { colors } from '../../src/theme';
 
 const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08, longitudeDelta: 0.08 };
@@ -40,6 +40,7 @@ export default function MapScreen() {
   const [sosLoading, setSosLoading] = useState(false);
   const [sosError, setSosError] = useState('');
   const [activeSosId, setActiveSosId] = useState<string | null>(null);
+  const [incomingSos, setIncomingSos] = useState<{ alertId: string; userName: string; latitude: number; longitude: number } | null>(null);
   const sosHoldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [explainerSeen, setExplainerSeen] = useState(false);
   const locationSubscription = useRef<Location.LocationSubscription | null>(null);
@@ -95,8 +96,27 @@ export default function MapScreen() {
   }, [explainerSeen]);
 
   useFocusEffect(useCallback(() => {
-    if (explainerSeen) void loadCircles();
+    if (explainerSeen) {
+      void loadCircles();
+      void syncBackgroundTracking();
+    }
   }, [explainerSeen, token]));
+
+  async function syncBackgroundTracking() {
+    if (!token) return;
+    try {
+      const [circlesResponse, sosResponse] = await Promise.all([listCircles(token), activeSos(token)]);
+      const anySharing = (circlesResponse.data?.circles || []).some((circle) => circle.members.some((member) => {
+        const id = typeof member.user === 'string' ? member.user : member.user._id;
+        if (id !== user?.id) return false;
+        return member.sharingEnabled && (!member.sharingUntil || new Date(member.sharingUntil) > new Date());
+      }));
+      if (anySharing || sosResponse.data?.alert) await startBackgroundLocation();
+      else await stopBackgroundLocation();
+    } catch {
+      await stopBackgroundLocation();
+    }
+  }
 
   useEffect(() => {
     if (permission !== Location.PermissionStatus.GRANTED || !token) return;
@@ -129,6 +149,13 @@ export default function MapScreen() {
   }, [circleId, token]);
 
   useEffect(() => {
+    if (!token) return;
+    void activeSos(token).then((response) => {
+      if (response.data?.alert) setActiveSosId(response.data.alert._id);
+    });
+  }, [token]);
+
+  useEffect(() => {
     if (!token || !circleId) return;
     const apiUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
     if (!apiUrl) return;
@@ -156,6 +183,14 @@ export default function MapScreen() {
     });
     socket.on('circle:removed', (payload: { circleId: string }) => {
       if (payload.circleId === circleId) setLocations([]);
+    });
+    socket.on('circle:sos', (payload: { alertId: string; circleId: string; userId: string; userName: string; latitude: number; longitude: number }) => {
+      if (payload.circleId === circleId && payload.userId !== user?.id) {
+        setIncomingSos({ alertId: payload.alertId, userName: payload.userName, latitude: payload.latitude, longitude: payload.longitude });
+      }
+    });
+    socket.on('circle:sos-resolved', (payload: { alertId: string }) => {
+      setIncomingSos((current) => current?.alertId === payload.alertId ? null : current);
     });
     return () => {
       socket.emit('leave-circle', { circleId });
@@ -354,8 +389,21 @@ export default function MapScreen() {
             <Button title="I'm safe" onPress={async () => {
               if (token) await resolveSos(token, activeSosId);
               setActiveSosId(null);
+              await syncBackgroundTracking();
             }} />
           </View>
+        </View>
+      ) : null}
+
+      {incomingSos ? (
+        <View className="absolute left-5 right-5 rounded-[14px] bg-white p-3" style={{ top: insets.top + 132 }}>
+          <AppText tone="danger">SOS from {incomingSos.userName}</AppText>
+          <Button title="View on map" variant="secondary" onPress={() => mapRef.current?.animateToRegion({
+            latitude: incomingSos.latitude,
+            longitude: incomingSos.longitude,
+            latitudeDelta: 0.02,
+            longitudeDelta: 0.02,
+          }, 400)} />
         </View>
       ) : null}
 

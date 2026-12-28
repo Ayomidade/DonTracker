@@ -14,3 +14,9 @@ export function resolveSos(token: string, alertId: string) {
     headers: { Authorization: `Bearer ${token}` },
   });
 }
+
+export function activeSos(token: string) {
+  return fetchApi<{ alert: { _id: string; circle: string; location?: { coordinates: [number, number] } } | null }>('/sos/active', {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+}

@@ -51,7 +51,9 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "DonReach uses background location only while you enable sharing for a circle."
+          "locationAlwaysAndWhenInUsePermission": "DonReach uses background location only while you enable sharing for a circle.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "expo-sharing"

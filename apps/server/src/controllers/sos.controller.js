@@ -55,3 +55,13 @@ export async function resolveSos(req, res, next) {
     return next(error);
   }
 }
+
+export async function activeSos(req, res, next) {
+  try {
+    const alert = await Alert.findOne({ user: req.user.sub, type: 'sos', status: 'active', expiresAt: { $gt: new Date() } })
+      .sort({ createdAt: -1 });
+    return sendSuccess(res, { alert });
+  } catch (error) {
+    return next(error);
+  }
+}

@@ -21,6 +21,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      void stopBackgroundLocation();
       void SecureStore.deleteItemAsync('donreach_token');
       setToken(null);
       setUser(null);

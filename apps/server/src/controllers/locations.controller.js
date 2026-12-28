@@ -33,8 +33,9 @@ function haversineMeters(a, b) {
 }
 
 async function checkPlaceAlerts(req, user, latitude, longitude, accuracy) {
-  const circles = await Circle.find({ 'members.user': req.user.sub }).select('_id');
-  const places = await Place.find({ circle: { $in: circles.map((circle) => circle.id) } });
+  const circles = await Circle.find({ 'members.user': req.user.sub });
+  const sharing = circles.filter((circle) => activeSharing(memberIn(circle, req.user.sub)));
+  const places = await Place.find({ circle: { $in: sharing.map((circle) => circle.id) } });
   for (const place of places) {
     if (accuracy != null && accuracy > place.radius) continue;
     const distance = haversineMeters([place.point.coordinates[0], place.point.coordinates[1]], [longitude, latitude]);
@@ -54,7 +55,7 @@ async function checkPlaceAlerts(req, user, latitude, longitude, accuracy) {
         circle: place.circle, user: req.user.sub, place: place.id, type: 'arrive',
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
-      await notifyCircle(place.circle, `${user?.name || 'Someone'} arrived at ${place.name}`, place.id);
+      await notifyCircle(place.circle, `${user?.name || 'Someone'} arrived at ${place.name}`, place.id, req.user.sub);
     } else if (outsideWithBuffer && activeArrival && place.alerts.departure) {
       activeArrival.status = 'resolved';
       await activeArrival.save();
@@ -62,14 +63,16 @@ async function checkPlaceAlerts(req, user, latitude, longitude, accuracy) {
         circle: place.circle, user: req.user.sub, place: place.id, type: 'leave',
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
       });
-      await notifyCircle(place.circle, `${user?.name || 'Someone'} left ${place.name}`, place.id);
+      await notifyCircle(place.circle, `${user?.name || 'Someone'} left ${place.name}`, place.id, req.user.sub);
     }
   }
 }
 
-async function notifyCircle(circleId, body, placeId) {
+async function notifyCircle(circleId, body, placeId, excludeUserId) {
   const circle = await Circle.findById(circleId).populate('members.user', 'pushTokens');
-  const tokens = circle.members.flatMap((member) => member.user?.pushTokens || []);
+  const tokens = circle.members
+    .filter((member) => member.user?.id?.toString() !== excludeUserId?.toString())
+    .flatMap((member) => member.user?.pushTokens || []);
   await sendExpoPush(tokens, 'DonReach', body, { type: 'place', placeId });
 }
 
@@ -92,10 +95,20 @@ export async function postLocation(req, res, next) {
 
     const user = await User.findById(req.user.sub).select('name');
     await checkPlaceAlerts(req, user, result.data.latitude, result.data.longitude, result.data.accuracy);
+    const activeSos = await (await import('../models/alert.model.js')).default.findOne({
+      user: req.user.sub,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    }).sort({ createdAt: -1 });
+    if (activeSos) {
+      activeSos.location = { type: 'Point', coordinates: [result.data.longitude, result.data.latitude] };
+      await activeSos.save();
+    }
     const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name');
     for (const circle of circles) {
       const member = memberIn(circle, req.user.sub);
-      if (activeSharing(member)) {
+      if (activeSharing(member) || activeSos) {
         req.app.locals.io?.to(`circle:${circle.id}`).emit('circle:location', {
           circleId: circle.id,
           userId: req.user.sub,

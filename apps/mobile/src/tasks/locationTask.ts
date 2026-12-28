@@ -11,7 +11,7 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
 
   const locations = (data as { locations: Array<{ coords: { latitude: number; longitude: number; accuracy: number | null } }> }).locations;
   for (const location of locations) {
-    await fetch(`${apiUrl}/api/v1/locations`, {
+    const response = await fetch(`${apiUrl}/api/v1/locations`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -19,6 +19,10 @@ TaskManager.defineTask(BACKGROUND_LOCATION_TASK, async ({ data, error }) => {
         longitude: location.coords.longitude,
         ...(location.coords.accuracy != null ? { accuracy: location.coords.accuracy } : {}),
       }),
-    }).catch(() => undefined);
+    }).catch(() => null);
+    if (response?.status === 401) {
+      const { stopBackgroundLocation } = await import('../services/backgroundLocation');
+      await stopBackgroundLocation();
+    }
   }
 });

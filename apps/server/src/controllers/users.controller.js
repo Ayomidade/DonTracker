@@ -22,6 +22,7 @@ const updateSchema = z.object({
   phone: z.string().trim().max(30).optional(),
   avatar: z.string().trim().url().or(z.literal('')).optional(),
   password: z.string().min(8).max(72).optional(),
+  currentPassword: z.string().optional(),
 });
 
 export async function updateMe(req, res, next) {
@@ -34,6 +35,9 @@ export async function updateMe(req, res, next) {
     if (result.data.phone !== undefined) user.phone = result.data.phone;
     if (result.data.avatar !== undefined) user.avatar = result.data.avatar;
     if (result.data.password) {
+      if (!result.data.currentPassword || !(await bcrypt.compare(result.data.currentPassword, user.passwordHash))) {
+        return sendError(res, 'Current password is incorrect', 401);
+      }
       user.passwordHash = await bcrypt.hash(result.data.password, 12);
       user.passwordChangedAt = new Date();
     }
