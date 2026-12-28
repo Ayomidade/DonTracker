@@ -108,7 +108,7 @@ export async function postLocation(req, res, next) {
     const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name');
     for (const circle of circles) {
       const member = memberIn(circle, req.user.sub);
-      if (activeSharing(member) || activeSos) {
+      if (activeSharing(member) || activeSos?.circle.equals(circle._id)) {
         req.app.locals.io?.to(`circle:${circle.id}`).emit('circle:location', {
           circleId: circle.id,
           userId: req.user.sub,

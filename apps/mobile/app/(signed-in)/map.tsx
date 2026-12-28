@@ -114,7 +114,7 @@ export default function MapScreen() {
       if (anySharing || sosResponse.data?.alert) await startBackgroundLocation();
       else await stopBackgroundLocation();
     } catch {
-      await stopBackgroundLocation();
+      // Keep the current tracking state when the network fails
     }
   }
 
@@ -281,6 +281,8 @@ export default function MapScreen() {
       const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const response = await sendSos(token, circleId, current.coords.latitude, current.coords.longitude);
       setActiveSosId(response.data?.alert?._id || null);
+      await startBackgroundLocation().catch(() =>
+        setSosError('SOS sent. Keep the app open so your location keeps updating.'));
     } catch (requestError) {
       setSosError(requestError instanceof Error ? requestError.message : 'Could not send SOS');
     } finally {

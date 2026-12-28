@@ -2,6 +2,7 @@ import { Redirect, Tabs } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../../src/store/AuthContext';
+import { usePushRegistration } from '../../src/hooks/usePushRegistration';
 import { colors } from '../../src/theme';
 
 function iconColor(color: string | number | import('react-native').NativeColorValue | null | undefined) {
@@ -10,6 +11,7 @@ function iconColor(color: string | number | import('react-native').NativeColorVa
 
 export default function SignedInLayout() {
   const { token, loading } = useAuth();
+  usePushRegistration();
   if (loading) {
     return (
       <View className="flex-1 items-center justify-center bg-cream">
