@@ -8,7 +8,12 @@
       "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "environment": "preview",
+      "android": {
+        "image": "latest",
+        "buildType": "apk"
+      }
     },
     "production": {
       "autoIncrement": true
