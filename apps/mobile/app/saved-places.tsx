@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { View } from 'react-native';
-import MapView, { Circle as MapCircle, Marker } from 'react-native-maps';
+import MapView, { Circle as MapCircle, Marker } from '../src/components/SafeMapView';
 import { AppText, Button, Card, Screen, TextField } from '../src/components';
 import { createPlace, deletePlace, listPlaces, updatePlace, type SavedPlace } from '../src/services/phase6Api';
 import { useAuth } from '../src/store/AuthContext';
