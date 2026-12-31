@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { View } from 'react-native';
-import { AppText, Button, Card, Screen } from '../../src/components';
+import { AppText, Avatar, Button, Card, Screen } from '../../src/components';
 import { useAuth } from '../../src/store/AuthContext';
 import { removePushToken } from '../../src/services/phase6Api';
 
@@ -21,6 +21,9 @@ export default function ProfileScreen() {
     <Screen edges={['top']}>
       <Card>
         <AppText variant="title">Profile</AppText>
+        <View className="mt-5 self-start">
+          <Avatar name={user?.name || 'You'} uri={user?.avatar} size={72} />
+        </View>
         <AppText className="mt-3">{user?.name}</AppText>
         <AppText tone="muted" className="mt-1">{user?.email}</AppText>
         <View className="mt-6 gap-3">

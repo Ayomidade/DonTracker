@@ -1,7 +1,7 @@
 import { fetchApi } from './api';
 
 export type LiveLocation = {
-  user: { id: string; name: string };
+  user: { id: string; name: string; phone?: string; avatar?: string };
   latitude: number;
   longitude: number;
   accuracy?: number | null;

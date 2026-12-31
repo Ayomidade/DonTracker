@@ -4,7 +4,7 @@ import { Alert, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
-import { AppText, Button, Card, Screen } from '../src/components';
+import { AppText, Avatar, Button, Card, Screen } from '../src/components';
 import {
   changeRole,
   leaveCircle,
@@ -22,6 +22,10 @@ function memberId(member: CircleMember) {
 
 function memberName(member: CircleMember) {
   return typeof member.user === 'string' ? member.user : member.user.name;
+}
+
+function memberAvatar(member: CircleMember) {
+  return typeof member.user === 'string' ? undefined : member.user.avatar;
 }
 
 export default function CircleDetailScreen() {
@@ -132,8 +136,13 @@ export default function CircleDetailScreen() {
             <AppText variant="titleSm">Members</AppText>
             {circle.members.map((member) => (
               <View key={memberId(member)} className="mt-4 border-t border-border pt-4">
-                <AppText>{memberName(member)}</AppText>
-                <AppText tone="muted" className="mt-1">{member.role}</AppText>
+                <View className="flex-row items-center gap-3">
+                  <Avatar name={memberName(member)} uri={memberAvatar(member)} size={44} />
+                  <View>
+                    <AppText>{memberName(member)}</AppText>
+                    <AppText tone="muted" variant="caption" className="mt-1">{member.role}</AppText>
+                  </View>
+                </View>
                 {isAdmin && memberId(member) !== user?.id ? (
                   <View className="mt-3 gap-2">
                     <Button title={member.role === 'admin' ? 'Make member' : 'Make admin'} variant="secondary" onPress={() => manageMember(member, member.role === 'admin' ? 'member' : 'admin')} />

@@ -21,7 +21,10 @@ export async function getMe(req, res, next) {
 const updateSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   phone: z.string().trim().max(30).optional(),
-  avatar: z.string().trim().url().or(z.literal('')).optional(),
+  avatar: z.union([
+    z.string().trim().url().refine((value) => value.startsWith('https://'), 'Avatar URL must use HTTPS'),
+    z.literal(''),
+  ]).optional(),
   password: z.string().min(8).max(72).optional(),
   currentPassword: z.string().optional(),
 });

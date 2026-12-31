@@ -9,7 +9,7 @@ import { io, type Socket } from 'socket.io-client';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { AppText, Button, Card, Screen } from '../../src/components';
-import { listCircles, type Circle } from '../../src/services/circlesApi';
+import { listCircles, type Circle, type CircleMember } from '../../src/services/circlesApi';
 import { getCircleLocations, postLocation, updateSharing, type LiveLocation } from '../../src/services/liveApi';
 import { useAuth } from '../../src/store/AuthContext';
 import {
@@ -21,6 +21,10 @@ import { activeSos, resolveSos, sendSos } from '../../src/services/sosApi';
 import { colors } from '../../src/theme';
 
 const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08, longitudeDelta: 0.08 };
+
+function memberId(member: CircleMember) {
+  return typeof member.user === 'string' ? member.user : member.user._id;
+}
 
 export default function MapScreen() {
   const { token } = useAuth();
@@ -37,6 +41,7 @@ export default function MapScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<LiveLocation | null>(null);
+  const [selectedMember, setSelectedMember] = useState<CircleMember | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sharingLoading, setSharingLoading] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
@@ -277,6 +282,19 @@ export default function MapScreen() {
     const id = typeof member.user === 'string' ? member.user : member.user._id;
     return id === user?.id;
   });
+  const selectedMemberUser = selectedMember && typeof selectedMember.user !== 'string'
+    ? selectedMember.user
+    : null;
+
+  function memberState(member: CircleMember, location?: LiveLocation) {
+    const sharingActive = member.sharingEnabled
+      && (!member.sharingUntil || new Date(member.sharingUntil).getTime() > Date.now());
+    if (!sharingActive) return 'Sharing paused';
+    if (!location) return 'Waiting for location';
+    return Date.now() - new Date(location.recordedAt).getTime() > 15 * 60 * 1000
+      ? 'Location is out of date'
+      : 'Sharing live';
+  }
 
   async function setSharing(enabled: boolean, duration: 'off' | '15m' | '1h' | '8h' | 'until-off') {
     if (!token || !circleId) return;
@@ -400,7 +418,11 @@ export default function MapScreen() {
             key={location.user.id}
             coordinate={{ latitude: location.latitude, longitude: location.longitude }}
             title={location.user.name}
-            onPress={() => { setSelected(location); setSheetOpen(true); }}
+            onPress={() => {
+              setSelected(location);
+              setSelectedMember(currentCircle?.members.find((member) => memberId(member) === location.user.id) || null);
+              setSheetOpen(true);
+            }}
           />
         ))}
       </MapView>
@@ -470,7 +492,7 @@ export default function MapScreen() {
 
       {!sharingOpen && !sheetOpen && !selected && locations.length === 0 ? (
         <View className="absolute left-5 right-5 items-center rounded-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 76 }}>
-          <AppText tone="muted">Alone in this circle</AppText>
+          <AppText tone="muted">{(currentCircle?.members.length || 0) <= 1 ? 'Alone in this circle' : 'No circle member is sharing a current location'}</AppText>
         </View>
       ) : null}
 
@@ -480,26 +502,37 @@ export default function MapScreen() {
           <AppText variant="titleSm" className="mt-3">Members</AppText>
           {sheetOpen ? (
             <ScrollView className="max-h-52 mt-3">
-              {locations.map((location) => (
-                <Pressable key={location.user.id} onPress={() => { setSelected(location); setSheetOpen(false); }} className="py-3 border-t border-border">
-                  <AppText>{location.user.name}</AppText>
-                  <AppText tone="muted" variant="caption">Updated {new Date(location.recordedAt).toLocaleTimeString()}</AppText>
+              {(currentCircle?.members || []).map((member) => {
+                const id = memberId(member);
+                const memberUser = typeof member.user === 'string' ? null : member.user;
+                const location = locations.find((item) => item.user.id === id);
+                return (
+                <Pressable key={id} onPress={() => { setSelected(location || null); setSelectedMember(member); setSheetOpen(false); }} className="py-3 border-t border-border">
+                  <AppText>{memberUser?.name || location?.user.name || 'Member'}{id === user?.id ? ' (you)' : ''}</AppText>
+                  <AppText tone="muted" variant="caption">{memberState(member, location)}</AppText>
+                  {location ? <AppText tone="muted" variant="caption">Last update {new Date(location.recordedAt).toLocaleString()}</AppText> : null}
                 </Pressable>
-              ))}
+                );
+              })}
             </ScrollView>
           ) : null}
         </Pressable>
       ) : null}
 
-      {selected && !sharingOpen ? (
+      {selectedMember && !sharingOpen ? (
         <View className="absolute left-5 right-5 rounded-[14px] bg-white p-4" style={{ bottom: tabBarHeight + 8 }}>
-          <AppText variant="titleSm">{selected.user.name}</AppText>
-          <AppText tone="muted" variant="caption" className="mt-1">Updated {new Date(selected.recordedAt).toLocaleTimeString()}</AppText>
-          <Pressable accessibilityRole="button" onPress={() => setSelected(null)} className="absolute right-3 top-3 min-h-12 min-w-12 items-center justify-center">
+          <AppText variant="titleSm">{typeof selectedMember.user === 'string' ? selected?.user.name || 'Member' : selectedMember.user.name}</AppText>
+          <AppText tone="muted" variant="caption" className="mt-1">{memberState(selectedMember, selected || undefined)}</AppText>
+          {selected ? <AppText tone="muted" variant="caption" className="mt-1">Last updated {new Date(selected.recordedAt).toLocaleString()}</AppText> : null}
+          <Pressable accessibilityRole="button" onPress={() => { setSelected(null); setSelectedMember(null); }} className="absolute right-3 top-3 min-h-12 min-w-12 items-center justify-center">
             <Ionicons name="close" size={24} color={colors.text} />
           </Pressable>
-          {selected.user.id !== user?.id ? (
-            <View className="mt-3">
+          {memberId(selectedMember) !== user?.id ? (
+            <View className="mt-3 gap-2">
+              {selectedMemberUser?.phone ? (
+                <Button title="Call" variant="secondary" onPress={() => { void Linking.openURL(`tel:${selectedMemberUser.phone}`); }} />
+              ) : <AppText tone="muted" variant="caption">No phone number available</AppText>}
+              {selected ? (
               <Button
                 title="Directions"
                 variant="secondary"
@@ -507,6 +540,7 @@ export default function MapScreen() {
                   void Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`);
                 }}
               />
+              ) : null}
             </View>
           ) : null}
         </View>

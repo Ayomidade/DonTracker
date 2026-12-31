@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import { View } from 'react-native';
-import { AppText, Button, Card, Screen, TextField } from '../src/components';
+import { AppText, Avatar, Button, Card, Screen, TextField } from '../src/components';
 import { updateProfile } from '../src/services/profileApi';
 import { useAuth } from '../src/store/AuthContext';
 
@@ -52,9 +52,13 @@ export default function EditProfileScreen() {
       <Card>
         <AppText variant="title" className="mt-4">Edit profile</AppText>
         <View className="mt-5 gap-3">
+          <View className="self-start">
+            <Avatar name={name || 'You'} uri={avatar} size={72} />
+          </View>
           <TextField label="Name" value={name} onChangeText={setName} />
           <TextField label="Phone" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <TextField label="Photo URL" value={avatar} onChangeText={setAvatar} autoCapitalize="none" />
+          <TextField label="Photo URL" value={avatar} onChangeText={setAvatar} autoCapitalize="none" keyboardType="url" />
+          <AppText tone="muted" variant="caption">Use a public HTTPS image URL. Leave blank to remove your photo.</AppText>
           <TextField label="New password (optional)" value={password} onChangeText={setPassword} secureTextEntry />
           {password ? <TextField label="Current password" value={currentPassword} onChangeText={setCurrentPassword} secureTextEntry /> : null}
           {error ? <AppText tone="danger">{error}</AppText> : null}

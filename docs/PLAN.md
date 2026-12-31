@@ -133,7 +133,7 @@ Members can see which place alerts apply to them. SOS cannot be muted inside the
 ### Stack
 - **Mobile:** Expo (React Native), Expo Router, NativeWind, react-native-maps, expo-location, expo-task-manager, expo-notifications
 - **Server:** Node, Express (ESM), MongoDB Atlas, Mongoose, Socket.IO, JWT
-- **Services:** Resend (email), Cloudinary (avatars), Expo Push
+- **Services:** Resend (email), Expo Push. Avatars use a public HTTPS image URL for the MVP; direct upload needs a configured image-hosting account and is deferred.
 
 ### Location flow
 1. Phone reads location (on movement of about 50 metres).
@@ -160,7 +160,7 @@ Sharing rules are enforced **on the server**. A paused user's location is never 
 | POST `/auth/register`, `/auth/verify`, `/auth/login` | Account access |
 | POST `/auth/forgot-password`, `/auth/reset-password` | Recovery |
 | GET, PATCH, DELETE `/users/me` | Profile and deletion |
-| POST `/users/me/avatar`, `/users/me/push-token` | Photo and push |
+| PATCH `/users/me`, POST/DELETE `/users/me/push-token` | Profile (including HTTPS avatar URL) and push token |
 | GET, POST `/circles` | List and create |
 | POST `/circles/join`, `/circles/:id/invite`, `/circles/:id/leave` | Membership |
 | PATCH, DELETE `/circles/:id/members/:userId` | Roles and removal |

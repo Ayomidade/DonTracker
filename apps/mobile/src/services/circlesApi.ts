@@ -1,7 +1,7 @@
 import { fetchApi } from './api';
 
 export type CircleMember = {
-  user: { _id: string; name: string; email: string; avatar?: string } | string;
+  user: { _id: string; name: string; email: string; phone?: string; avatar?: string } | string;
   role: 'admin' | 'member';
   sharingEnabled: boolean;
   sharingUntil?: string | null;

@@ -74,11 +74,11 @@ This plan turns the project review into a sequenced set of fixes. It complements
 
 ### 3.3 Profile photo and profile completeness
 
-- Decide whether MVP supports image upload or a URL-only avatar. The plan currently specifies Cloudinary, so implement upload if retaining that requirement.
-- Validate upload type/size and failure paths; do not persist temporary/local device paths as avatar URLs.
+- Use HTTPS avatar URLs for the MVP. Defer direct upload until the image-hosting account and configuration exist.
+- Validate avatar URLs and do not persist temporary/local device paths.
 - Ensure profile and member views show a stable fallback when no image is available.
 
-**Done when:** users can set/change/remove a profile photo using the chosen supported flow, and other members see the updated profile safely.
+**Done when:** users can set/change/remove an avatar URL, and other members see the updated photo or a stable fallback.
 
 ### 3.4 Onboarding and release-facing screens
 
@@ -127,4 +127,6 @@ For each item, update this plan’s status only after its done condition is demo
 - **Phase 1 verification:** Blocked. The integration suite cannot start MongoDB Memory Server in this restricted environment (`listen EPERM` on `127.0.0.1`; earlier host attempts also found MongoDB 8.3 `SIGILL` without AVX and MongoDB 4.4 `SIGBUS`). The two-device background permission and expiry checks also remain unrun.
 - **Phase 2 implementation:** Server-backed place/join preferences, delivery filtering, SOS override, and device permission status are implemented. Mobile TypeScript check, ESLint (0 errors, 13 existing warnings), server JavaScript syntax check, and `git diff --check` pass. Integration behavior remains unverified until the test process can bind localhost.
 - **Phase 2 verification:** Blocked by the same server integration environment limitation. The new test covers persistence and place/join filtering plus SOS delivery, but the suite failed during MongoDB Memory Server startup before tests ran.
-- **Next phase:** Phase 3 remains gated on complete implementation and verification of Phases 1 and 2, including the Phase 1 device checks and a successful Phase 2 integration run.
+- **Phase 3 implementation:** Circle members now show live, paused, waiting, and stale states, with call/directions where data exists. Saved-place controls support admin-only edit/create/delete, arrival/departure toggles, confirmation, map pin placement, and coordinate fallback when maps are unavailable. Avatar URLs are HTTPS-only and profile/member views have an initial fallback. Onboarding already persists its once-only state and remains skippable; the location explanation precedes the permission request.
+- **Phase 3 verification:** Mobile typecheck, ESLint (0 errors; 13 warnings), server JavaScript syntax check, and `git diff --check` pass. No device UI checks were run. Expo CLI docs search could not run because npm registry DNS returned `EAI_AGAIN`.
+- **Next phase:** Do not begin Phase 4 until Phase 3 UI behavior is checked on a device and Phases 1–2 verification blockers are cleared.

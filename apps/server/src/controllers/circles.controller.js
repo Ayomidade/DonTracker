@@ -46,7 +46,7 @@ export async function createCircle(req, res, next) {
 
 export async function listCircles(req, res, next) {
   try {
-    const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name email avatar');
+    const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name email phone avatar');
     return sendSuccess(res, { circles });
   } catch (error) {
     return next(error);
