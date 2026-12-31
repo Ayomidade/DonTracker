@@ -121,6 +121,8 @@ cp apps/server/.env.example apps/server/.env
 | Variable | Description |
 |---|---|
 | `PORT` | Express port; defaults to `5000` |
+| `TRUST_PROXY_HOPS` | Exact number of trusted reverse proxies; unset means direct connection |
+| `CORS_ORIGINS` | Comma-separated exact browser origins allowed by HTTP and Socket.IO; native app requests need no origin entry |
 | `MONGODB_URI` | MongoDB Atlas connection string |
 | `MONGODB_DB_NAME` | MongoDB database name |
 | `RESEND_API_KEY` | Resend API key used to send email |
@@ -128,6 +130,8 @@ cp apps/server/.env.example apps/server/.env
 | `RESEND_FROM_EMAIL` | Verified sender shown in email |
 
 Never commit `.env`, MongoDB credentials, API keys or JWT secrets.
+
+Set `TRUST_PROXY_HOPS` to the exact count of trusted reverse proxies in front of Express; leave it unset for a directly exposed server. `CORS_ORIGINS` accepts exact browser origins separated by commas (including scheme and port). Unlisted browser origins are denied by both HTTP and Socket.IO. Native clients without an `Origin` header remain supported.
 
 Start the server:
 
@@ -293,6 +297,8 @@ No production store submission is included in this repository workflow.
 - Do not log access tokens or password reset codes.
 - Validate and authorize every location, circle, place, alert and SOS request.
 - Review privacy behavior whenever location sharing or notification rules change.
+- Keep the API and Socket.IO origin allowlist explicit, and set proxy trust to match the deployment path.
+- Expo push tickets and delayed receipts remove unregistered device tokens; provider errors are logged without tokens or location payloads.
 
 ## Project plan
 

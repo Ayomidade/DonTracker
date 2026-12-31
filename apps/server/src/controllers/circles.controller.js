@@ -27,6 +27,16 @@ async function populated(circle) {
   return circle;
 }
 
+async function resolveCircleSos(circleId, userId, io) {
+  const alerts = await Alert.find({ circle: circleId, user: userId, type: 'sos', status: 'active' });
+  for (const alert of alerts) {
+    alert.status = 'resolved';
+    await alert.save();
+    io?.to(`circle:${circleId}`).emit('circle:sos-resolved', { alertId: alert.id, circleId: circleId.toString() });
+  }
+  return alerts.length;
+}
+
 export async function createCircle(req, res, next) {
   try {
     const name = validated(res, nameSchema, req.body.name);
@@ -104,6 +114,11 @@ export async function leaveCircle(req, res, next) {
     const userId = req.user.sub;
     const member = memberIn(req.circle, userId);
     const admins = req.circle.members.filter((item) => item.role === 'admin');
+    const io = req.app.locals.io;
+    if (req.circle.members.length > 1 && member.role === 'admin' && admins.length === 1) {
+      return sendError(res, 'Hand over admin role before leaving', 409);
+    }
+    await resolveCircleSos(req.circle._id, userId, io);
     if (req.circle.members.length === 1) {
       await Promise.all([
         Place.deleteMany({ circle: req.circle._id }),
@@ -111,7 +126,6 @@ export async function leaveCircle(req, res, next) {
       ]);
       await req.circle.deleteOne();
       await removeLocationIfUnshared(userId);
-      const io = req.app.locals.io;
       for (const socket of io?.sockets.sockets.values() || []) {
         if (socket.user?.sub === userId) {
           socket.leave(`circle:${req.params.id}`);
@@ -120,25 +134,9 @@ export async function leaveCircle(req, res, next) {
       }
       return sendSuccess(res, null, 'Circle deleted');
     }
-    if (member.role === 'admin' && admins.length === 1) {
-      return sendError(res, 'Hand over admin role before leaving', 409);
-    }
     req.circle.members = req.circle.members.filter((item) => item.user.toString() !== userId.toString());
     await req.circle.save();
-    const io = req.app.locals.io;
-    const activeSos = await Alert.exists({
-      circle: req.circle._id,
-      user: userId,
-      type: 'sos',
-      status: 'active',
-      expiresAt: { $gt: new Date() },
-    });
-    if (!activeSos) {
-      io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
-        circleId: req.params.id,
-        userId,
-      });
-    }
+    io?.to(`circle:${req.params.id}`).emit('circle:location-removed', { circleId: req.params.id, userId });
     await removeLocationIfUnshared(userId);
     for (const socket of io?.sockets.sockets.values() || []) {
       if (socket.user?.sub === userId) {
@@ -162,22 +160,11 @@ export async function removeMember(req, res, next) {
     if (target.role === 'admin' && admins.length === 1) {
       return sendError(res, 'The last admin cannot be removed', 409);
     }
+    const io = req.app.locals.io;
+    await resolveCircleSos(req.circle._id, targetId, io);
     req.circle.members = req.circle.members.filter((item) => item.user.toString() !== targetId);
     await req.circle.save();
-    const io = req.app.locals.io;
-    const activeSos = await Alert.exists({
-      circle: req.circle._id,
-      user: targetId,
-      type: 'sos',
-      status: 'active',
-      expiresAt: { $gt: new Date() },
-    });
-    if (!activeSos) {
-      io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
-        circleId: req.params.id,
-        userId: targetId,
-      });
-    }
+    io?.to(`circle:${req.params.id}`).emit('circle:location-removed', { circleId: req.params.id, userId: targetId });
     await removeLocationIfUnshared(targetId);
     for (const socket of io?.sockets.sockets.values() || []) {
       if (socket.user?.sub === targetId) {

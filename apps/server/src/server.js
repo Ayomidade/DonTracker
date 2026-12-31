@@ -12,6 +12,7 @@ import User from './models/user.model.js';
 import { removeLocationIfUnshared } from './services/location-retention.service.js';
 import { memberIn } from './services/circle.service.js';
 import { activeSharing } from './services/sharing.service.js';
+import { checkExpoPushReceipts } from './services/push-receipts.service.js';
 import locationsRoutes from './routes/locations.routes.js';
 import { connectDatabase } from './config/db.js';
 import authRoutes from './routes/auth.routes.js';
@@ -25,13 +26,31 @@ import { errorHandler, notFoundHandler } from './utils/response.utils.js';
 
 const app = express();
 const port = Number(process.env.PORT || 5000);
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+const trustProxyHops = process.env.TRUST_PROXY_HOPS;
 
 if (!process.env.JWT_SECRET) {
   throw new Error('JWT_SECRET is required');
 }
 
-app.set('trust proxy', 1);
-app.use(cors());
+if (trustProxyHops === undefined || trustProxyHops === '') {
+  app.set('trust proxy', false);
+} else {
+  const hops = Number(trustProxyHops);
+  if (!Number.isInteger(hops) || hops < 0) throw new Error('TRUST_PROXY_HOPS must be a non-negative integer');
+  app.set('trust proxy', hops);
+}
+
+function allowConfiguredOrigin(origin, callback) {
+  callback(null, !origin || allowedOrigins.has(origin));
+}
+
+app.use(cors({ origin: allowConfiguredOrigin, credentials: true }));
 app.use(express.json());
 
 app.use('/api/v1', healthRoutes);
@@ -47,7 +66,13 @@ app.use(notFoundHandler);
 app.use(errorHandler);
 
 const httpServer = http.createServer(app);
-const io = new SocketServer(httpServer, { cors: { origin: true, credentials: true } });
+const io = new SocketServer(httpServer, {
+  cors: { origin: allowConfiguredOrigin, credentials: true },
+  allowRequest: (request, callback) => {
+    const origin = request.headers.origin;
+    callback(null, !origin || allowedOrigins.has(origin));
+  },
+});
 app.locals.io = io;
 
 io.use((socket, next) => {
@@ -166,6 +191,10 @@ setInterval(async () => {
     console.error('Sharing expiry check failed:', error.message);
   }
 }, 30 * 1000).unref();
+
+setInterval(() => {
+  void checkExpoPushReceipts().catch(() => console.warn('Expo push receipt check failed'));
+}, 15 * 60 * 1000).unref();
 
 async function startServer() {
   if (!process.env.MONGODB_URI) {

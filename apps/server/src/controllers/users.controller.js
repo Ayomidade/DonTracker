@@ -3,6 +3,7 @@ import Circle from '../models/circle.model.js';
 import LastLocation from '../models/last-location.model.js';
 import Alert from '../models/alert.model.js';
 import Place from '../models/place.model.js';
+import PushReceipt from '../models/push-receipt.model.js';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
@@ -22,7 +23,7 @@ const updateSchema = z.object({
   name: z.string().trim().min(2).max(80).optional(),
   phone: z.string().trim().max(30).optional(),
   avatar: z.union([
-    z.string().trim().url().refine((value) => value.startsWith('https://'), 'Avatar URL must use HTTPS'),
+    z.string().trim().url().refine((value) => value.toLowerCase().startsWith('https://'), 'Avatar URL must use HTTPS'),
     z.literal(''),
   ]).optional(),
   password: z.string().min(8).max(72).optional(),
@@ -139,6 +140,7 @@ export async function deleteMe(req, res, next) {
     await Promise.all([
       LastLocation.deleteOne({ user: req.user.sub }),
       Alert.deleteMany({ user: req.user.sub }),
+      PushReceipt.deleteMany({ token: { $in: user.pushTokens || [] } }),
       User.deleteOne({ _id: req.user.sub }),
     ]);
     for (const socket of io?.sockets.sockets.values() || []) {

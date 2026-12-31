@@ -244,7 +244,13 @@ export default function MapScreen() {
       setSelected((current) => current?.user.id === payload.userId ? null : current);
     });
     socket.on('circle:removed', (payload: { circleId: string }) => {
-      if (payload.circleId === circleId) setLocations([]);
+      if (payload.circleId === circleId) {
+        setLocations([]);
+        setSelected(null);
+        setSelectedMember(null);
+        void loadCircles();
+        void syncBackgroundTracking();
+      }
     });
     socket.on('circle:sos', (payload: { alertId: string; circleId: string; userId: string; userName: string; latitude: number; longitude: number }) => {
       if (payload.circleId === circleId && payload.userId !== user?.id) {
