@@ -4,6 +4,8 @@ import Circle from '../models/circle.model.js';
 import User from '../models/user.model.js';
 import { memberIn } from '../services/circle.service.js';
 import { sendExpoPush } from '../services/push.service.js';
+import { activeSharing } from '../services/sharing.service.js';
+import { removeLocationIfUnshared } from '../services/location-retention.service.js';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
 
 const sosSchema = z.object({
@@ -49,7 +51,25 @@ export async function resolveSos(req, res, next) {
     if (!alert) return sendError(res, 'SOS alert not found', 404);
     alert.status = 'resolved';
     await alert.save();
-    req.app.locals.io?.to(`circle:${alert.circle}`).emit('circle:sos-resolved', { alertId: alert.id, circleId: alert.circle });
+    const circle = await Circle.findById(alert.circle);
+    const member = circle ? memberIn(circle, req.user.sub) : null;
+    const anotherActiveSos = await Alert.exists({
+      _id: { $ne: alert._id },
+      circle: alert.circle,
+      user: req.user.sub,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    });
+    const io = req.app.locals.io;
+    io?.to(`circle:${alert.circle}`).emit('circle:sos-resolved', { alertId: alert.id, circleId: alert.circle });
+    if (!activeSharing(member) && !anotherActiveSos) {
+      io?.to(`circle:${alert.circle}`).emit('circle:location-removed', {
+        circleId: alert.circle.toString(),
+        userId: req.user.sub,
+      });
+    }
+    await removeLocationIfUnshared(req.user.sub);
     return sendSuccess(res, { alert }, 'SOS resolved');
   } catch (error) {
     return next(error);
@@ -58,9 +78,9 @@ export async function resolveSos(req, res, next) {
 
 export async function activeSos(req, res, next) {
   try {
-    const alert = await Alert.findOne({ user: req.user.sub, type: 'sos', status: 'active', expiresAt: { $gt: new Date() } })
+    const alerts = await Alert.find({ user: req.user.sub, type: 'sos', status: 'active', expiresAt: { $gt: new Date() } })
       .sort({ createdAt: -1 });
-    return sendSuccess(res, { alert });
+    return sendSuccess(res, { alert: alerts[0] || null, alerts });
   } catch (error) {
     return next(error);
   }

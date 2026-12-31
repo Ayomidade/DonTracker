@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { View } from 'react-native';
 import MapView, { Circle as MapCircle, Marker } from '../src/components/SafeMapView';
@@ -19,7 +19,7 @@ export default function SavedPlacesScreen() {
   const [pin, setPin] = useState({ latitude: 6.5244, longitude: 3.3792 });
   const [editing, setEditing] = useState<string | null>(null);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     const network = await NetInfo.fetch();
@@ -37,9 +37,9 @@ export default function SavedPlacesScreen() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [circleId, token]);
 
-  useEffect(() => { void load(); }, [circleId, token]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   async function addPlace() {
     if (!token || !circleId) return;
@@ -67,7 +67,7 @@ export default function SavedPlacesScreen() {
       {loading ? <AppText tone="muted" className="mt-4">Loading places...</AppText> : null}
       {error ? <AppText tone="danger" className="mt-3">{error}</AppText> : null}
       {places.map((place) => (
-        <Card>
+        <Card key={place._id}>
           <AppText variant="titleSm">{place.name}</AppText>
           <AppText tone="muted" variant="caption" className="mt-1">{place.radius} m radius</AppText>
               <View className="mt-3 gap-2">

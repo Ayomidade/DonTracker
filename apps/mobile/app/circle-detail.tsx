@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Alert, View } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import * as Clipboard from 'expo-clipboard';
@@ -33,7 +33,7 @@ export default function CircleDetailScreen() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     setError('');
     const network = await NetInfo.fetch();
@@ -51,9 +51,9 @@ export default function CircleDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [circleId, token]);
 
-  useEffect(() => { void load(); }, [circleId, token]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   async function refreshInvite() {
     if (!token) return;

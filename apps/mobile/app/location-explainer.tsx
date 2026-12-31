@@ -13,25 +13,15 @@ export default function LocationExplainerScreen() {
     router.replace('/(signed-in)/map');
   }
 
-  async function enableAlways() {
-    await Location.requestForegroundPermissionsAsync();
-    await Location.requestBackgroundPermissionsAsync();
-    await SecureStore.setItemAsync('donreach_location_explainer_seen', 'seen');
-    router.replace('/(signed-in)/map');
-  }
-
   return (
     <Screen>
       <Card>
         <AppText variant="title">Location sharing</AppText>
         <AppText tone="muted" className="mt-3">
-          DonReach uses your location while you use the app so people in your circles can see when you have reached.
+          DonReach uses your location while you use the app when you share with a circle. You can choose background updates later from the sharing controls.
         </AppText>
         <View className="mt-6">
           <Button title="Continue" onPress={continueToMap} />
-          <View className="mt-3">
-            <Button title="Enable background sharing" variant="secondary" onPress={enableAlways} />
-          </View>
         </View>
       </Card>
     </Screen>

@@ -4,8 +4,10 @@ import Circle from '../models/circle.model.js';
 import { inviteExpiry, memberIn, uniqueInviteCode } from '../services/circle.service.js';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
 import Alert from '../models/alert.model.js';
+import Place from '../models/place.model.js';
 import User from '../models/user.model.js';
 import { sendExpoPush } from '../services/push.service.js';
+import { removeLocationIfUnshared } from '../services/location-retention.service.js';
 
 const nameSchema = z.string().trim().min(2).max(80);
 const codeSchema = z.string().trim().min(1).max(32);
@@ -73,8 +75,12 @@ export async function joinCircle(req, res, next) {
       expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
     });
     const joiner = await User.findById(req.user.sub).select('name');
-    const existing = await User.find({ _id: { $in: circle.members.map((member) => member.user).filter((id) => id.toString() !== req.user.sub) } }).select('pushTokens');
-    await sendExpoPush(existing.flatMap((item) => item.pushTokens || []), 'DonReach', `${joiner?.name || 'Someone'} joined ${circle.name}`, { type: 'join', circleId: circle.id });
+    const existing = await User.find({ _id: { $in: circle.members.map((member) => member.user).filter((id) => id.toString() !== req.user.sub) } })
+      .select('pushTokens notificationPreferences');
+    const joinTokens = existing
+      .filter((item) => item.notificationPreferences?.joinAlerts ?? true)
+      .flatMap((item) => item.pushTokens || []);
+    await sendExpoPush(joinTokens, 'DonReach', `${joiner?.name || 'Someone'} joined ${circle.name}`, { type: 'join', circleId: circle.id });
     await populated(circle);
     return sendSuccess(res, { circle }, 'Joined circle');
   } catch (error) {
@@ -99,7 +105,12 @@ export async function leaveCircle(req, res, next) {
     const member = memberIn(req.circle, userId);
     const admins = req.circle.members.filter((item) => item.role === 'admin');
     if (req.circle.members.length === 1) {
+      await Promise.all([
+        Place.deleteMany({ circle: req.circle._id }),
+        Alert.deleteMany({ circle: req.circle._id }),
+      ]);
       await req.circle.deleteOne();
+      await removeLocationIfUnshared(userId);
       const io = req.app.locals.io;
       for (const socket of io?.sockets.sockets.values() || []) {
         if (socket.user?.sub === userId) {
@@ -115,6 +126,20 @@ export async function leaveCircle(req, res, next) {
     req.circle.members = req.circle.members.filter((item) => item.user.toString() !== userId.toString());
     await req.circle.save();
     const io = req.app.locals.io;
+    const activeSos = await Alert.exists({
+      circle: req.circle._id,
+      user: userId,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    });
+    if (!activeSos) {
+      io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+        circleId: req.params.id,
+        userId,
+      });
+    }
+    await removeLocationIfUnshared(userId);
     for (const socket of io?.sockets.sockets.values() || []) {
       if (socket.user?.sub === userId) {
         socket.leave(`circle:${req.params.id}`);
@@ -140,6 +165,20 @@ export async function removeMember(req, res, next) {
     req.circle.members = req.circle.members.filter((item) => item.user.toString() !== targetId);
     await req.circle.save();
     const io = req.app.locals.io;
+    const activeSos = await Alert.exists({
+      circle: req.circle._id,
+      user: targetId,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    });
+    if (!activeSos) {
+      io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+        circleId: req.params.id,
+        userId: targetId,
+      });
+    }
+    await removeLocationIfUnshared(targetId);
     for (const socket of io?.sockets.sockets.values() || []) {
       if (socket.user?.sub === targetId) {
         socket.leave(`circle:${req.params.id}`);

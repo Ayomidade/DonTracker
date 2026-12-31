@@ -10,7 +10,7 @@ export type LiveLocation = {
 };
 
 export async function postLocation(token: string, latitude: number, longitude: number, accuracy?: number | null, battery?: number | null) {
-  return fetchApi<{ location: { latitude: number; longitude: number } }>('/locations', {
+  return fetchApi<{ location: { latitude: number; longitude: number } | null; sharing: boolean }>('/locations', {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
     body: JSON.stringify({ latitude, longitude, ...(accuracy != null ? { accuracy } : {}), ...(battery != null ? { battery } : {}) }),

@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import * as Notifications from 'expo-notifications';
+import { AndroidImportance } from 'expo-notifications';
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
@@ -15,7 +16,7 @@ export function usePushRegistration() {
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('donreach-alerts', {
           name: 'DonReach alerts',
-          importance: Notifications.AndroidImportance.HIGH,
+          importance: AndroidImportance.HIGH,
         });
       }
       const permission = await Notifications.requestPermissionsAsync();

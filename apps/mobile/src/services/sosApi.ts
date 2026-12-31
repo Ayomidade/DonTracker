@@ -16,7 +16,10 @@ export function resolveSos(token: string, alertId: string) {
 }
 
 export function activeSos(token: string) {
-  return fetchApi<{ alert: { _id: string; circle: string; location?: { coordinates: [number, number] } } | null }>('/sos/active', {
+  return fetchApi<{
+    alert: { _id: string; circle: string; expiresAt: string; location?: { coordinates: [number, number] } } | null;
+    alerts: { _id: string; circle: string; expiresAt: string; location?: { coordinates: [number, number] } }[];
+  }>('/sos/active', {
     headers: { Authorization: `Bearer ${token}` },
   });
 }

@@ -7,6 +7,7 @@ import Alert from '../models/alert.model.js';
 import { sendExpoPush } from '../services/push.service.js';
 import { activeSharing, sharingUntil } from '../services/sharing.service.js';
 import { memberIn } from '../services/circle.service.js';
+import { removeLocationIfUnshared } from '../services/location-retention.service.js';
 import { sendError, sendSuccess } from '../utils/response.utils.js';
 
 const locationSchema = z.object({
@@ -69,9 +70,10 @@ async function checkPlaceAlerts(req, user, latitude, longitude, accuracy) {
 }
 
 async function notifyCircle(circleId, body, placeId, excludeUserId) {
-  const circle = await Circle.findById(circleId).populate('members.user', 'pushTokens');
+  const circle = await Circle.findById(circleId).populate('members.user', 'pushTokens notificationPreferences');
   const tokens = circle.members
-    .filter((member) => member.user?.id?.toString() !== excludeUserId?.toString())
+    .filter((member) => member.user?.id?.toString() !== excludeUserId?.toString()
+      && (member.user?.notificationPreferences?.placeAlerts ?? true))
     .flatMap((member) => member.user?.pushTokens || []);
   await sendExpoPush(tokens, 'DonReach', body, { type: 'place', placeId });
 }
@@ -80,6 +82,34 @@ export async function postLocation(req, res, next) {
   try {
     const result = locationSchema.safeParse(req.body);
     if (!result.success) return sendError(res, 'Validation failed', 400, result.error.flatten().fieldErrors);
+
+    const now = new Date();
+    const circles = await Circle.find({ 'members.user': req.user.sub });
+    const activeSosAlerts = await Alert.find({
+      user: req.user.sub,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: now },
+    }).select('circle');
+    const activeSosCircleIds = new Set(activeSosAlerts.map((alert) => alert.circle.toString()));
+    const sosOnlyCircleIds = [...activeSosCircleIds].filter((id) => !circles.some((circle) => circle.id === id));
+    if (sosOnlyCircleIds.length > 0) {
+      circles.push(...await Circle.find({ _id: { $in: sosOnlyCircleIds } }));
+    }
+    const sharingCircleIds = new Set(
+      circles
+        .filter((circle) => activeSharing(memberIn(circle, req.user.sub), now))
+        .map((circle) => circle.id),
+    );
+
+    // Discard foreground location samples when the user has no active sharing
+    // audience. This prevents the always-running foreground watcher from
+    // retaining private location while sharing is paused.
+    if (sharingCircleIds.size === 0 && activeSosCircleIds.size === 0) {
+      await removeLocationIfUnshared(req.user.sub, now);
+      return sendSuccess(res, { location: null, sharing: false });
+    }
+
     const location = await LastLocation.findOneAndUpdate(
       { user: req.user.sub },
       {
@@ -94,21 +124,16 @@ export async function postLocation(req, res, next) {
     );
 
     const user = await User.findById(req.user.sub).select('name');
-    await checkPlaceAlerts(req, user, result.data.latitude, result.data.longitude, result.data.accuracy);
-    const activeSos = await (await import('../models/alert.model.js')).default.findOne({
-      user: req.user.sub,
-      type: 'sos',
-      status: 'active',
-      expiresAt: { $gt: new Date() },
-    }).sort({ createdAt: -1 });
-    if (activeSos) {
-      activeSos.location = { type: 'Point', coordinates: [result.data.longitude, result.data.latitude] };
-      await activeSos.save();
+    if (sharingCircleIds.size > 0) {
+      await checkPlaceAlerts(req, user, result.data.latitude, result.data.longitude, result.data.accuracy);
     }
-    const circles = await Circle.find({ 'members.user': req.user.sub }).populate('members.user', 'name');
+    await Promise.all(activeSosAlerts.map((alert) => {
+      alert.location = { type: 'Point', coordinates: [result.data.longitude, result.data.latitude] };
+      return alert.save();
+    }));
+
     for (const circle of circles) {
-      const member = memberIn(circle, req.user.sub);
-      if (activeSharing(member) || activeSos?.circle.equals(circle._id)) {
+      if (sharingCircleIds.has(circle.id) || activeSosCircleIds.has(circle.id)) {
         req.app.locals.io?.to(`circle:${circle.id}`).emit('circle:location', {
           circleId: circle.id,
           userId: req.user.sub,
@@ -129,7 +154,10 @@ export async function postLocation(req, res, next) {
       }
     }
 
-    return sendSuccess(res, { location: { latitude: location.point.coordinates[1], longitude: location.point.coordinates[0] } });
+    return sendSuccess(res, {
+      location: { latitude: location.point.coordinates[1], longitude: location.point.coordinates[0] },
+      sharing: true,
+    });
   } catch (error) {
     return next(error);
   }
@@ -141,6 +169,13 @@ export async function circleLocations(req, res, next) {
     const locations = [];
     let changed = false;
     const expiredUserIds = [];
+    const activeSosAlerts = await Alert.find({
+      circle: req.circle._id,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: now },
+    }).populate('user', 'name');
+    const sosByUser = new Map(activeSosAlerts.map((alert) => [alert.user?._id?.toString() || alert.user.toString(), alert]));
     for (const member of req.circle.members) {
       if (member.sharingEnabled && member.sharingUntil && member.sharingUntil <= now) {
         member.sharingEnabled = false;
@@ -149,28 +184,50 @@ export async function circleLocations(req, res, next) {
         expiredUserIds.push(member.user.toString());
       }
       const isActive = activeSharing(member, now);
-      if (!isActive) continue;
-      const location = await LastLocation.findOne({ user: member.user }).populate('user', 'name');
-      if (!location) continue;
+      const activeSos = sosByUser.get(member.user.toString());
+      if (!isActive && !activeSos) continue;
+      const location = isActive
+        ? await LastLocation.findOne({ user: member.user }).populate('user', 'name')
+        : null;
+      const sosCoordinates = activeSos?.location?.coordinates;
+      if (!location && !sosCoordinates) continue;
+      const populatedUser = location?.user || await User.findById(member.user).select('name');
       locations.push({
         user: {
-          id: location.user.id,
-          name: location.user.name,
+          id: member.user.toString(),
+          name: populatedUser?.name || 'Member',
         },
-        latitude: location.point.coordinates[1],
-        longitude: location.point.coordinates[0],
-        accuracy: location.accuracy,
-        battery: location.battery,
-        recordedAt: location.recordedAt,
+        latitude: sosCoordinates ? sosCoordinates[1] : location.point.coordinates[1],
+        longitude: sosCoordinates ? sosCoordinates[0] : location.point.coordinates[0],
+        accuracy: location?.accuracy ?? null,
+        battery: location?.battery ?? null,
+        recordedAt: activeSos?.updatedAt || location?.recordedAt || activeSos.createdAt,
+      });
+    }
+    const memberIds = new Set(req.circle.members.map((member) => member.user.toString()));
+    for (const alert of activeSosAlerts) {
+      const userId = alert.user?._id?.toString();
+      const coordinates = alert.location?.coordinates;
+      if (!userId || memberIds.has(userId) || !coordinates) continue;
+      locations.push({
+        user: { id: userId, name: alert.user.name || 'Member' },
+        latitude: coordinates[1],
+        longitude: coordinates[0],
+        accuracy: null,
+        battery: null,
+        recordedAt: alert.updatedAt || alert.createdAt,
       });
     }
     if (changed) {
       await req.circle.save();
       for (const userId of expiredUserIds) {
-        req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
-          circleId: req.params.id,
-          userId,
-        });
+        if (!sosByUser.has(userId)) {
+          req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+            circleId: req.params.id,
+            userId,
+          });
+        }
+        await removeLocationIfUnshared(userId, now);
       }
     }
     return sendSuccess(res, { locations });
@@ -187,15 +244,27 @@ export async function updateSharing(req, res, next) {
     if (result.data.duration === 'off' || !result.data.enabled) {
       member.sharingEnabled = false;
       member.sharingUntil = null;
-      req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
-        circleId: req.params.id,
-        userId: req.user.sub,
-      });
     } else {
       member.sharingEnabled = true;
       member.sharingUntil = result.data.duration === 'until-off' ? null : sharingUntil(result.data.duration);
     }
     await req.circle.save();
+    const hasActiveSosInCircle = await Alert.exists({
+      circle: req.circle._id,
+      user: req.user.sub,
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $gt: new Date() },
+    });
+    if (!member.sharingEnabled && !hasActiveSosInCircle) {
+      req.app.locals.io?.to(`circle:${req.params.id}`).emit('circle:location-removed', {
+        circleId: req.params.id,
+        userId: req.user.sub,
+      });
+    }
+    if (!member.sharingEnabled) {
+      await removeLocationIfUnshared(req.user.sub);
+    }
     return sendSuccess(res, {
       sharing: {
         enabled: member.sharingEnabled,

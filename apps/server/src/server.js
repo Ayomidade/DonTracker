@@ -7,7 +7,11 @@ import http from 'node:http';
 import { Server as SocketServer } from 'socket.io';
 import jwt from 'jsonwebtoken';
 import Circle from './models/circle.model.js';
+import Alert from './models/alert.model.js';
 import User from './models/user.model.js';
+import { removeLocationIfUnshared } from './services/location-retention.service.js';
+import { memberIn } from './services/circle.service.js';
+import { activeSharing } from './services/sharing.service.js';
 import locationsRoutes from './routes/locations.routes.js';
 import { connectDatabase } from './config/db.js';
 import authRoutes from './routes/auth.routes.js';
@@ -111,12 +115,52 @@ setInterval(async () => {
       if (expiredIds.length > 0) {
         await circle.save();
         for (const userId of expiredIds) {
-          io.to(`circle:${circle.id}`).emit('circle:location-removed', {
-            circleId: circle.id,
-            userId,
+          const activeSos = await Alert.exists({
+            circle: circle._id,
+            user: userId,
+            type: 'sos',
+            status: 'active',
+            expiresAt: { $gt: now },
           });
+          if (!activeSos) {
+            io.to(`circle:${circle.id}`).emit('circle:location-removed', {
+              circleId: circle.id,
+              userId,
+            });
+          }
+          await removeLocationIfUnshared(userId, now);
         }
       }
+    }
+    const expiredSosAlerts = await Alert.find({
+      type: 'sos',
+      status: 'active',
+      expiresAt: { $lte: now },
+    });
+    for (const alert of expiredSosAlerts) {
+      alert.status = 'resolved';
+      await alert.save();
+      const circle = await Circle.findById(alert.circle);
+      const member = circle ? memberIn(circle, alert.user) : null;
+      const anotherActiveSos = await Alert.exists({
+        _id: { $ne: alert._id },
+        circle: alert.circle,
+        user: alert.user,
+        type: 'sos',
+        status: 'active',
+        expiresAt: { $gt: now },
+      });
+      io.to(`circle:${alert.circle}`).emit('circle:sos-resolved', {
+        alertId: alert.id,
+        circleId: alert.circle.toString(),
+      });
+      if (!activeSharing(member, now) && !anotherActiveSos) {
+        io.to(`circle:${alert.circle}`).emit('circle:location-removed', {
+          circleId: alert.circle.toString(),
+          userId: alert.user.toString(),
+        });
+      }
+      await removeLocationIfUnshared(alert.user, now);
     }
   } catch (error) {
     console.error('Sharing expiry check failed:', error.message);

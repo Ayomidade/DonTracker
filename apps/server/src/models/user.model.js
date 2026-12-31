@@ -1,5 +1,13 @@
 import mongoose from 'mongoose';
 
+const notificationPreferencesSchema = new mongoose.Schema(
+  {
+    placeAlerts: { type: Boolean, default: true },
+    joinAlerts: { type: Boolean, default: true },
+  },
+  { _id: false },
+);
+
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
@@ -10,6 +18,7 @@ const userSchema = new mongoose.Schema(
     isVerified: { type: Boolean, default: false },
     passwordChangedAt: { type: Date, default: null },
     pushTokens: [{ type: String }],
+    notificationPreferences: { type: notificationPreferencesSchema, default: () => ({}) },
   },
   { timestamps: true },
 );

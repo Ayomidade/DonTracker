@@ -12,7 +12,11 @@ import { AppText, Button, Card, Screen } from '../../src/components';
 import { listCircles, type Circle } from '../../src/services/circlesApi';
 import { getCircleLocations, postLocation, updateSharing, type LiveLocation } from '../../src/services/liveApi';
 import { useAuth } from '../../src/store/AuthContext';
-import { startBackgroundLocation, stopBackgroundLocation } from '../../src/services/backgroundLocation';
+import {
+  setLocationTrackingPolicy,
+  startBackgroundLocation,
+  stopBackgroundLocation,
+} from '../../src/services/backgroundLocation';
 import { activeSos, resolveSos, sendSos } from '../../src/services/sosApi';
 import { colors } from '../../src/theme';
 
@@ -36,6 +40,11 @@ export default function MapScreen() {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sharingLoading, setSharingLoading] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
+  const [locationAudience, setLocationAudience] = useState(false);
+  const [backgroundPermission, setBackgroundPermission] = useState<Location.PermissionStatus | null>(null);
+  const [backgroundTrackingActive, setBackgroundTrackingActive] = useState(false);
+  const [backgroundCanAskAgain, setBackgroundCanAskAgain] = useState(true);
+  const [backgroundError, setBackgroundError] = useState('');
   const [sosCountdown, setSosCountdown] = useState<number | null>(null);
   const [sosLoading, setSosLoading] = useState(false);
   const [sosError, setSosError] = useState('');
@@ -70,16 +79,6 @@ export default function MapScreen() {
     }
   }
 
-  async function loadLocations(id = circleId) {
-    if (!token || !id) return;
-    try {
-      const response = await getCircleLocations(token, id);
-      setLocations(response.data?.locations || []);
-    } catch (requestError) {
-      setError(requestError instanceof Error ? requestError.message : 'Could not load locations');
-    }
-  }
-
   useEffect(() => {
     void SecureStore.getItemAsync('donreach_location_explainer_seen').then((seen) => {
       if (seen !== 'seen') {
@@ -92,7 +91,7 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (!explainerSeen) return;
-    void loadPermission();
+    void Location.getForegroundPermissionsAsync().then((result) => setPermission(result.status));
   }, [explainerSeen]);
 
   useFocusEffect(useCallback(() => {
@@ -103,23 +102,74 @@ export default function MapScreen() {
   }, [explainerSeen, token]));
 
   async function syncBackgroundTracking() {
-    if (!token) return;
+    if (!token) return false;
     try {
       const [circlesResponse, sosResponse] = await Promise.all([listCircles(token), activeSos(token)]);
-      const anySharing = (circlesResponse.data?.circles || []).some((circle) => circle.members.some((member) => {
-        const id = typeof member.user === 'string' ? member.user : member.user._id;
-        if (id !== user?.id) return false;
-        return member.sharingEnabled && (!member.sharingUntil || new Date(member.sharingUntil) > new Date());
-      }));
-      if (anySharing || sosResponse.data?.alert) await startBackgroundLocation();
-      else await stopBackgroundLocation();
+      const nextCircles = circlesResponse.data?.circles || [];
+      const activeSharingDeadlines: number[] = [];
+      let hasPermanentSharing = false;
+      for (const circle of nextCircles) {
+        const member = circle.members.find((item) => {
+          const id = typeof item.user === 'string' ? item.user : item.user._id;
+          return id === user?.id;
+        });
+        if (!member?.sharingEnabled) continue;
+        const expiry = member.sharingUntil ? new Date(member.sharingUntil).getTime() : null;
+        if (expiry != null && expiry <= Date.now()) continue;
+        if (expiry == null) hasPermanentSharing = true;
+        else activeSharingDeadlines.push(expiry);
+      }
+      const sosAlerts = sosResponse.data?.alerts || (sosResponse.data?.alert ? [sosResponse.data.alert] : []);
+      for (const alert of sosAlerts) {
+        const expiry = new Date(alert.expiresAt).getTime();
+        if (expiry > Date.now()) activeSharingDeadlines.push(expiry);
+      }
+      const hasAudience = hasPermanentSharing || activeSharingDeadlines.length > 0;
+      const trackingExpiry = hasPermanentSharing || activeSharingDeadlines.length === 0
+        ? null
+        : Math.max(...activeSharingDeadlines);
+      setCircles(nextCircles);
+      setLocationAudience(hasAudience);
+      if (hasAudience) await setLocationTrackingPolicy(true, trackingExpiry);
+      else await setLocationTrackingPolicy(false);
+      const permissionResult = await Location.getBackgroundPermissionsAsync();
+      setBackgroundPermission(permissionResult.status);
+      setBackgroundCanAskAgain(permissionResult.canAskAgain);
+      if (hasAudience && permissionResult.status === Location.PermissionStatus.GRANTED) {
+        const started = await startBackgroundLocation();
+        setBackgroundTrackingActive(started);
+        setBackgroundError(started ? '' : 'Background updates could not start. Sharing continues while DonReach is open.');
+        return started;
+      }
+      await stopBackgroundLocation();
+      setBackgroundTrackingActive(false);
+      return false;
     } catch {
       // Keep the current tracking state when the network fails
+      return false;
+    }
+  }
+
+  async function enableBackgroundUpdates() {
+    setBackgroundError('');
+    try {
+      const result = await Location.requestBackgroundPermissionsAsync();
+      setBackgroundPermission(result.status);
+      setBackgroundCanAskAgain(result.canAskAgain);
+      if (result.status !== Location.PermissionStatus.GRANTED) {
+        setBackgroundError(result.canAskAgain
+          ? 'Background access was not granted. Sharing will continue while DonReach is open.'
+          : 'Enable background location in system settings. Sharing will continue while DonReach is open.');
+        return;
+      }
+      await syncBackgroundTracking();
+    } catch {
+      setBackgroundError('Could not enable background updates. Sharing will continue while DonReach is open.');
     }
   }
 
   useEffect(() => {
-    if (permission !== Location.PermissionStatus.GRANTED || !token) return;
+    if (permission !== Location.PermissionStatus.GRANTED || !token || !locationAudience) return;
     let stopped = false;
     let resolvedSubscription: Location.LocationSubscription | null = null;
     void Location.watchPositionAsync(
@@ -134,6 +184,8 @@ export default function MapScreen() {
         resolvedSubscription = subscription;
         locationSubscription.current = subscription;
       }
+    }).catch(() => {
+      if (!stopped) setError('Location updates are unavailable. Check that location services are enabled.');
     });
     return () => {
       stopped = true;
@@ -141,18 +193,23 @@ export default function MapScreen() {
       locationSubscription.current?.remove();
       locationSubscription.current = null;
     };
-  }, [permission, token, circleId]);
+  }, [permission, token, locationAudience]);
 
   useEffect(() => {
     if (!circleId) return;
-    void loadLocations(circleId);
+    if (!token) return;
+    void getCircleLocations(token, circleId).then((response) => {
+      setLocations(response.data?.locations || []);
+    }).catch((requestError) => {
+      setError(requestError instanceof Error ? requestError.message : 'Could not load locations');
+    });
   }, [circleId, token]);
 
   useEffect(() => {
     if (!token) return;
     void activeSos(token).then((response) => {
-      if (response.data?.alert) setActiveSosId(response.data.alert._id);
-    });
+      setActiveSosId(response.data?.alert?._id || null);
+    }).catch(() => {});
   }, [token]);
 
   useEffect(() => {
@@ -240,11 +297,10 @@ export default function MapScreen() {
         };
       }));
       if (enabled) {
-        await startBackgroundLocation();
+        setLocationAudience(true);
         await sendCurrentLocation();
-      } else {
-        await stopBackgroundLocation();
       }
+      await syncBackgroundTracking();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Could not update sharing');
     } finally {
@@ -264,12 +320,14 @@ export default function MapScreen() {
 
   useEffect(() => {
     if (sosCountdown === null) return;
-    if (sosCountdown <= 0) {
-      void sendSosNow();
-      setSosCountdown(null);
-      return;
-    }
-    const timer = setTimeout(() => setSosCountdown((count) => count == null ? null : count - 1), 1000);
+    const timer = setTimeout(() => {
+      if (sosCountdown <= 1) {
+        setSosCountdown(null);
+        void sendSosNow();
+      } else {
+        setSosCountdown((count) => count == null ? null : count - 1);
+      }
+    }, 1000);
     return () => clearTimeout(timer);
   }, [sosCountdown]);
 
@@ -281,8 +339,9 @@ export default function MapScreen() {
       const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
       const response = await sendSos(token, circleId, current.coords.latitude, current.coords.longitude);
       setActiveSosId(response.data?.alert?._id || null);
-      await startBackgroundLocation().catch(() =>
-        setSosError('SOS sent. Keep the app open so your location keeps updating.'));
+      setLocationAudience(true);
+      const trackingStarted = await syncBackgroundTracking();
+      if (!trackingStarted) setSosError('SOS sent. Keep DonReach open so your location keeps updating.');
     } catch (requestError) {
       setSosError(requestError instanceof Error ? requestError.message : 'Could not send SOS');
     } finally {
@@ -294,21 +353,20 @@ export default function MapScreen() {
     if (!currentMember?.sharingEnabled || !currentMember.sharingUntil) return;
     const timeout = new Date(currentMember.sharingUntil).getTime() - Date.now();
     if (timeout <= 0) {
-      setLocations((current) => current.filter((item) => item.user.id !== user?.id));
       return;
     }
     const timer = setTimeout(() => {
-      void stopBackgroundLocation();
-      setLocations((current) => current.filter((item) => item.user.id !== user?.id));
+      if (!activeSosId) setLocations((current) => current.filter((item) => item.user.id !== user?.id));
       setCircles((current) => current.map((circle) => circle._id === circleId
         ? { ...circle, members: circle.members.map((member) => {
             const id = typeof member.user === 'string' ? member.user : member.user._id;
             return id === user?.id ? { ...member, sharingEnabled: false, sharingUntil: null } : member;
           }) }
         : circle));
+      void syncBackgroundTracking();
     }, timeout);
     return () => clearTimeout(timer);
-  }, [currentMember?.sharingEnabled, currentMember?.sharingUntil, circleId, user?.id]);
+  }, [currentMember?.sharingEnabled, currentMember?.sharingUntil, circleId, user?.id, activeSosId]);
 
   if (permission !== Location.PermissionStatus.GRANTED) {
     return (
@@ -390,7 +448,8 @@ export default function MapScreen() {
           <View className="mt-2">
             <Button title="I'm safe" onPress={async () => {
               if (token) await resolveSos(token, activeSosId);
-              setActiveSosId(null);
+              const remaining = token ? await activeSos(token) : null;
+              setActiveSosId(remaining?.data?.alert?._id || null);
               await syncBackgroundTracking();
             }} />
           </View>
@@ -474,6 +533,25 @@ export default function MapScreen() {
             <Button title="Share 8 hours" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, '8h')} />
             <Button title="Share until turned off" variant="secondary" loading={sharingLoading} onPress={() => setSharing(true, 'until-off')} />
             <Button title="Pause sharing" variant="danger" loading={sharingLoading} onPress={() => setSharing(false, 'off')} />
+            <View className="mt-2 border-t border-border pt-3">
+              <AppText tone="muted" variant="caption">
+                {backgroundTrackingActive
+                  ? 'Background updates are active while a circle is sharing or an SOS is active.'
+                  : backgroundPermission === Location.PermissionStatus.GRANTED
+                    ? 'Background location is allowed. It starts while a circle is sharing or an SOS is active.'
+                  : 'Sharing continues while DonReach is open. Enable background updates to keep sharing when you leave the app.'}
+              </AppText>
+              {backgroundPermission !== Location.PermissionStatus.GRANTED ? (
+                <View className="mt-2">
+                  <Button
+                    title={backgroundCanAskAgain ? 'Enable background updates' : 'Open location settings'}
+                    variant="secondary"
+                    onPress={backgroundCanAskAgain ? enableBackgroundUpdates : () => { void Linking.openSettings(); }}
+                  />
+                </View>
+              ) : null}
+              {backgroundError ? <AppText tone="danger" variant="caption" className="mt-2">{backgroundError}</AppText> : null}
+            </View>
           </View>
         </View>
       ) : null}

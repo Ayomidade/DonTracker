@@ -14,6 +14,7 @@ const router = Router();
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 20,
+  skip: () => process.env.NODE_ENV === 'test',
   standardHeaders: 'draft-7',
   legacyHeaders: false,
   handler: (req, res) => sendError(res, 'Too many requests. Please try again later.', 429),
