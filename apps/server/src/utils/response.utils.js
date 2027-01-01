@@ -25,5 +25,6 @@ export function errorHandler(error, req, res, next) {
 
   const statusCode = Number(error.statusCode || error.status) || 500;
   const message = statusCode >= 500 ? 'An internal server error occurred' : error.message;
+  if (statusCode >= 500) console.error(error);
   return sendError(res, message, statusCode);
 }
