@@ -1,17 +1,21 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import NetInfo from '@react-native-community/netinfo';
 import { Alert, Switch, View } from 'react-native';
-import MapView, { Circle as MapCircle, MAPS_ENABLED, Marker } from '../src/components/SafeMapView';
+import { Camera, GeoJSONSource, Layer, Map, ViewAnnotation, type CameraRef } from '@maplibre/maplibre-react-native';
 import { AppText, Button, Card, Screen, TextField } from '../src/components';
 import { createPlace, deletePlace, listPlaces, updatePlace, type SavedPlace } from '../src/services/phase6Api';
 import { viewCircle } from '../src/services/circlesApi';
 import { useAuth } from '../src/store/AuthContext';
+import { createRadiusPolygon, fromLngLat, toLngLat } from '../src/utils/mapCoordinates';
+
+const mapStyle = 'https://tiles.openfreemap.org/styles/liberty';
 
 export default function SavedPlacesScreen() {
   const { circleId } = useLocalSearchParams<{ circleId?: string }>();
   const { token, user } = useAuth();
   const router = useRouter();
+  const cameraRef = useRef<CameraRef>(null);
   const [places, setPlaces] = useState<SavedPlace[]>([]);
   const [name, setName] = useState('');
   const [radius, setRadius] = useState('100');
@@ -22,8 +26,6 @@ export default function SavedPlacesScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pin, setPin] = useState({ latitude: 6.5244, longitude: 3.3792 });
-  const [latitudeInput, setLatitudeInput] = useState('6.5244');
-  const [longitudeInput, setLongitudeInput] = useState('3.3792');
   const [editing, setEditing] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -69,8 +71,7 @@ export default function SavedPlacesScreen() {
   async function savePlace() {
     if (!token || !circleId) return;
     const numericRadius = Number(radius);
-    const latitude = MAPS_ENABLED ? pin.latitude : Number(latitudeInput);
-    const longitude = MAPS_ENABLED ? pin.longitude : Number(longitudeInput);
+    const { latitude, longitude } = pin;
     if (!name.trim() || numericRadius < 20 || numericRadius > 5000 || !Number.isFinite(numericRadius)) {
       setError('Enter a name and a radius between 20 and 5000 metres.');
       return;
@@ -128,9 +129,9 @@ export default function SavedPlacesScreen() {
               <Button title="Edit" variant="secondary" onPress={() => {
                 setEditing(place._id);
                 setName(place.name);
-                setPin({ latitude: place.point.coordinates[1], longitude: place.point.coordinates[0] });
-                setLatitudeInput(String(place.point.coordinates[1]));
-                setLongitudeInput(String(place.point.coordinates[0]));
+                const nextPin = { latitude: place.point.coordinates[1], longitude: place.point.coordinates[0] };
+                setPin(nextPin);
+                cameraRef.current?.easeTo({ center: toLngLat(nextPin), zoom: 14, duration: 350 });
                 setRadius(String(place.radius));
                 setArrival(place.alerts.arrival);
                 setDeparture(place.alerts.departure);
@@ -145,33 +146,30 @@ export default function SavedPlacesScreen() {
         <View className="mt-5 gap-3">
           <AppText variant="titleSm">{editing ? 'Edit place' : 'Add a place'}</AppText>
           <TextField label="Name" value={name} onChangeText={setName} />
-          {MAPS_ENABLED ? (
-            <>
-              <AppText tone="muted" variant="caption">Tap the map or drag the pin to place it.</AppText>
-              <MapView
-                style={{ height: 260, width: '100%', borderRadius: 14 }}
-                initialRegion={{ ...pin, latitudeDelta: 0.02, longitudeDelta: 0.02 }}
-                region={{ ...pin, latitudeDelta: 0.02, longitudeDelta: 0.02 }}
-                onPress={(event) => {
-                  setPin(event.nativeEvent.coordinate);
-                  setLatitudeInput(String(event.nativeEvent.coordinate.latitude));
-                  setLongitudeInput(String(event.nativeEvent.coordinate.longitude));
-                }}
-              >
-                <Marker coordinate={pin} draggable onDragEnd={(event) => {
-                  setPin(event.nativeEvent.coordinate);
-                  setLatitudeInput(String(event.nativeEvent.coordinate.latitude));
-                  setLongitudeInput(String(event.nativeEvent.coordinate.longitude));
-                }} />
-                <MapCircle center={pin} radius={Number(radius) || 100} fillColor="#0F5C4D22" strokeColor="#0F5C4D" />
-              </MapView>
-            </>
-          ) : (
-            <>
-              <TextField label="Latitude" value={latitudeInput} onChangeText={setLatitudeInput} keyboardType="decimal-pad" />
-              <TextField label="Longitude" value={longitudeInput} onChangeText={setLongitudeInput} keyboardType="decimal-pad" />
-            </>
-          )}
+          <AppText tone="muted" variant="caption">Tap the map or drag the pin to place it.</AppText>
+          <Map
+            style={{ height: 260, width: '100%', borderRadius: 14, overflow: 'hidden' }}
+            mapStyle={mapStyle}
+            attribution
+            attributionPosition={{ bottom: 8, right: 8 }}
+            onPress={(event) => setPin(fromLngLat(event.nativeEvent.lngLat))}
+          >
+            <Camera ref={cameraRef} initialViewState={{ center: toLngLat(pin), zoom: 13 }} />
+            <GeoJSONSource id="saved-place-radius" data={createRadiusPolygon(pin, Number(radius) || 100)}>
+              <Layer id="saved-place-radius-fill" type="fill" paint={{ 'fill-color': '#0F5C4D', 'fill-opacity': 0.14 }} />
+              <Layer id="saved-place-radius-outline" type="line" paint={{ 'line-color': '#0F5C4D', 'line-width': 2 }} />
+            </GeoJSONSource>
+            <ViewAnnotation
+              lngLat={toLngLat(pin)}
+              anchor="bottom"
+              draggable
+              onDragEnd={(event) => setPin(fromLngLat(event.nativeEvent.lngLat))}
+            >
+              <View className="h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-reach-green">
+                <View className="h-2 w-2 rounded-full bg-white" />
+              </View>
+            </ViewAnnotation>
+          </Map>
           <TextField label="Radius (metres)" value={radius} onChangeText={setRadius} keyboardType="number-pad" />
           <View className="flex-row items-center justify-between">
             <AppText>Arrival alerts</AppText>

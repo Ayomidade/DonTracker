@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, ScrollView, View } from 'react-native';
-import MapView, { Marker, PROVIDER_DEFAULT } from '../../src/components/SafeMapView';
+import { Camera, Map, Marker, type CameraRef } from '@maplibre/maplibre-react-native';
 import * as Location from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import NetInfo from '@react-native-community/netinfo';
@@ -19,8 +19,10 @@ import {
 } from '../../src/services/backgroundLocation';
 import { activeSos, resolveSos, sendSos } from '../../src/services/sosApi';
 import { colors } from '../../src/theme';
+import { toLngLat } from '../../src/utils/mapCoordinates';
 
 const defaultRegion = { latitude: 6.5244, longitude: 3.3792, latitudeDelta: 0.08, longitudeDelta: 0.08 };
+const mapStyle = 'https://tiles.openfreemap.org/styles/liberty';
 
 function memberId(member: CircleMember) {
   return typeof member.user === 'string' ? member.user : member.user._id;
@@ -32,7 +34,7 @@ export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const tabBarHeight = 0; // screen already ends above the tab bar
-  const mapRef = useRef<MapView>(null);
+  const cameraRef = useRef<CameraRef>(null);
   const socketRef = useRef<Socket | null>(null);
   const [permission, setPermission] = useState<Location.PermissionStatus | null>(null);
   const [circles, setCircles] = useState<Circle[]>([]);
@@ -275,12 +277,7 @@ export default function MapScreen() {
 
   function recenter() {
     if (!locations[0]) return;
-    mapRef.current?.animateToRegion({
-      latitude: locations[0].latitude,
-      longitude: locations[0].longitude,
-      latitudeDelta: 0.08,
-      longitudeDelta: 0.08,
-    }, 400);
+    cameraRef.current?.easeTo({ center: toLngLat(locations[0]), zoom: 12, duration: 400 });
   }
 
   const currentCircle = circles.find((circle) => circle._id === circleId);
@@ -418,20 +415,37 @@ export default function MapScreen() {
 
   return (
     <View className="flex-1 bg-cream">
-      <MapView ref={mapRef} style={{ flex: 1 }} provider={PROVIDER_DEFAULT} initialRegion={defaultRegion}>
+      <Map
+        style={{ flex: 1 }}
+        mapStyle={mapStyle}
+        attribution
+        attributionPosition={{ bottom: 8, right: 8 }}
+      >
+        <Camera ref={cameraRef} initialViewState={{ center: toLngLat(defaultRegion), zoom: 11 }} />
         {locations.map((location) => (
           <Marker
             key={location.user.id}
-            coordinate={{ latitude: location.latitude, longitude: location.longitude }}
-            title={location.user.name}
+            id={`member-${location.user.id}`}
+            lngLat={toLngLat(location)}
             onPress={() => {
               setSelected(location);
               setSelectedMember(currentCircle?.members.find((member) => memberId(member) === location.user.id) || null);
               setSheetOpen(true);
             }}
-          />
+          >
+            <View className={`h-11 min-w-11 items-center justify-center rounded-full border-2 border-white px-2 shadow ${location.user.id === user?.id ? 'bg-reach-green' : 'bg-arrival-amber'}`}>
+              <Ionicons name={location.user.id === user?.id ? 'navigate' : 'person'} size={20} color={location.user.id === user?.id ? '#FFFFFF' : colors.text} />
+            </View>
+          </Marker>
         ))}
-      </MapView>
+        {incomingSos ? (
+          <Marker id={`sos-${incomingSos.alertId}`} lngLat={toLngLat(incomingSos)} anchor="bottom">
+            <View className="h-11 w-11 items-center justify-center rounded-full border-2 border-white bg-sos-red shadow">
+              <Ionicons name="alert" size={24} color="#FFFFFF" />
+            </View>
+          </Marker>
+        ) : null}
+      </Map>
 
       <View className="absolute left-5 right-5 flex-row items-center justify-between" style={{ top: insets.top + 12 }}>
         {circles.length > 1 ? (
@@ -487,12 +501,11 @@ export default function MapScreen() {
       {incomingSos ? (
         <View className="absolute left-5 right-5 rounded-[14px] bg-white p-3" style={{ top: insets.top + 132 }}>
           <AppText tone="danger">SOS from {incomingSos.userName}</AppText>
-          <Button title="View on map" variant="secondary" onPress={() => mapRef.current?.animateToRegion({
-            latitude: incomingSos.latitude,
-            longitude: incomingSos.longitude,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          }, 400)} />
+          <Button title="View on map" variant="secondary" onPress={() => cameraRef.current?.easeTo({
+            center: toLngLat(incomingSos),
+            zoom: 14,
+            duration: 400,
+          })} />
         </View>
       ) : null}
 

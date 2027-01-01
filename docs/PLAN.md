@@ -131,7 +131,7 @@ Members can see which place alerts apply to them. SOS cannot be muted inside the
 ## 5. Architecture
 
 ### Stack
-- **Mobile:** Expo (React Native), Expo Router, NativeWind, react-native-maps, expo-location, expo-task-manager, expo-notifications
+- **Mobile:** Expo (React Native), Expo Router, NativeWind, MapLibre React Native, expo-location, expo-task-manager, expo-notifications
 - **Server:** Node, Express (ESM), MongoDB Atlas, Mongoose, Socket.IO, JWT
 - **Services:** Resend (email), Expo Push. Avatars use a public HTTPS image URL for the MVP; direct upload needs a configured image-hosting account and is deferred.
 
@@ -226,7 +226,7 @@ donreach/
 ### Platform warnings
 - Background location needs a development build, not Expo Go.
 - A development build with background tracking on a real iPhone needs a paid Apple Developer account (about $99 a year).
-- Android maps need a Google Maps API key.
+- Maps use MapLibre with OpenFreeMap Liberty tiles and visible attribution.
 - Some Android phones kill background apps to save battery, so always show "last updated".
 
 ---

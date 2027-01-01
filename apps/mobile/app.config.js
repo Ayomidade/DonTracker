@@ -11,11 +11,5 @@ module.exports = () => ({
     ...appJson.expo.android,
     package: 'com.ayomidade.donreach',
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON,
-    config: {
-      ...appJson.expo.android?.config,
-      googleMaps: {
-        apiKey: process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY || '',
-      },
-    },
   },
 });

@@ -158,7 +158,6 @@ cp apps/mobile/.env.example apps/mobile/.env
 |---|---|
 | `EXPO_PUBLIC_API_URL` | Public server URL, including the API base where appropriate |
 | `EXPO_PUBLIC_API_URL_PRODUCTION` | Production API URL |
-| `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY` | Google Maps API key for Android |
 | `GOOGLE_SERVICES_JSON` | Path or EAS-provided Google Services JSON for Firebase |
 
 For local development, use a reachable server URL. A Codespaces forwarded port must remain running and publicly accessible to the phone or emulator.
@@ -262,7 +261,6 @@ Before building:
 
 3. Configure the preview environment in Expo:
    - `EXPO_PUBLIC_API_URL`
-   - `EXPO_PUBLIC_GOOGLE_MAPS_API_KEY`
    - `GOOGLE_SERVICES_JSON`
 
 4. Build the preview Android APK:
