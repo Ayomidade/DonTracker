@@ -161,7 +161,7 @@ export default function SavedPlacesScreen() {
             </GeoJSONSource>
             <ViewAnnotation
               lngLat={toLngLat(pin)}
-              anchor="bottom"
+              anchor="center"
               draggable
               onDragEnd={(event) => setPin(fromLngLat(event.nativeEvent.lngLat))}
             >

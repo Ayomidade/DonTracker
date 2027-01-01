@@ -276,8 +276,9 @@ export default function MapScreen() {
   }
 
   function recenter() {
-    if (!locations[0]) return;
-    cameraRef.current?.easeTo({ center: toLngLat(locations[0]), zoom: 12, duration: 400 });
+    const mine = locations.find((item) => item.user.id === user?.id) || locations[0];
+    if (!mine) return;
+    cameraRef.current?.easeTo({ center: toLngLat(mine), zoom: 14, duration: 400 });
   }
 
   const currentCircle = circles.find((circle) => circle._id === circleId);
@@ -419,7 +420,7 @@ export default function MapScreen() {
         style={{ flex: 1 }}
         mapStyle={mapStyle}
         attribution
-        attributionPosition={{ bottom: 8, right: 8 }}
+        attributionPosition={{ bottom: 96, right: 8 }}
       >
         <Camera ref={cameraRef} initialViewState={{ center: toLngLat(defaultRegion), zoom: 11 }} />
         {locations.map((location) => (
