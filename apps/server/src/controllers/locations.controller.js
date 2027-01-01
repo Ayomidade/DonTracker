@@ -120,7 +120,7 @@ export async function postLocation(req, res, next) {
           recordedAt: new Date(),
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
 
     const user = await User.findById(req.user.sub).select('name');
