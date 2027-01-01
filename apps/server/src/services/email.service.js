@@ -22,6 +22,11 @@ import { Resend } from "resend";
 // }
 
 export async function sendOtpEmail(email, code, purpose) {
+  if (process.env.LOG_OTP === "true") {
+    console.warn(`TEST ONLY code for ${email}: ${code}`);
+    return;
+  }
+
   if (!process.env.BREVO_API_KEY || !process.env.EMAIL_FROM) {
     throw new Error("BREVO_API_KEY and EMAIL_FROM are required");
   }
@@ -46,7 +51,14 @@ export async function sendOtpEmail(email, code, purpose) {
   });
 
   if (!response.ok) {
-    const details = await response.text();
-    throw new Error(`Brevo failed (${response.status}): ${details}`);
+    console.error(
+      `Brevo failed (${response.status}): ${await response.text()}`,
+    );
+    const error = new Error(
+      "We couldn't send your code right now. Please try again later.",
+    );
+    error.statusCode = 503;
+    error.expose = true;
+    throw error;
   }
 }
